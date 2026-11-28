@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head>
-<meta name="app-v" content="2026-11-28d"><meta charset="utf-8">
+<meta name="app-v" content="2026-11-28e"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#b4491f">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -215,6 +215,11 @@ function scaleText(t,f,only){t=String(t||"");if(Math.abs(f-1)<0.01)return t;
     var out=(par||"")+qFmt(pa*f,unit);if(b){var pb=qParse(b);out+=sep+qFmt(pb*f,unit)}
     return out+adj+fixUnit(out,unit)})}
 function scaleAmt(amt,f,only,name){amt=String(amt==null?"":amt);if(Math.abs(f-1)<0.01||!amt)return amt;if(only){if(!/\bcubes?\b/i.test(amt+" "+(name||"")))return amt;only=false}
+  if(f>1.05&&/\b(cans?|jars?|packages?|pkgs?|bottles?|bunch(es)?|bags?|box(es)?|blocks?|packs?|pouch(es)?|heads?|cartons?|containers?)\b/i.test(amt)){
+    var cm=new RegExp("^\\s*("+QN+")\\s+(.*)$").exec(amt);var n0=cm?qParse(cm[1]):1,rest=cm?cm[2]:amt;
+    var tot=n0*f,whole=Math.ceil(tot-0.05);var unitP=rest.replace(/^(can|jar|package|pkg|bottle|bag|block|pack|head|carton|container)\b/i,"$1s").replace(/^(box|bunch|pouch)\b/i,"$1es");
+    var lo=Math.floor(tot),hi=Math.ceil(tot),q=hi-tot<0.15?String(hi):tot-lo<0.15&&lo>0?String(lo):lo+" to "+hi;
+    return "about "+q+" "+(q==="1"?rest:unitP)}
   if(/\b(cans?|jars?|packages?|pkgs?|bottles?|bunch(es)?)\b/i.test(amt)){var fr=f<=0.3?"1/4":f<=0.45?"1/3":f<=0.6?"1/2":f<=0.8?"3/4":"all";return amt+" (use about "+(fr==="all"?"all of it":fr+" of it")+")"}
   var bare=new RegExp("^\\s*("+QN+")(?:(\\s*(?:-|to)\\s*)("+QN+"))?\\s*$").exec(amt);
   if(bare){var o=qFmt0(qParse(bare[1])*f);if(bare[3])o+=bare[2]+qFmt0(qParse(bare[3])*f);return o}
@@ -394,9 +399,9 @@ function candList1(ing,items){var I=toks(ing.name);if(!I.length)return [];var he
     if((/\bcans?\b/i.test(fi)&&/\bdried\b/i.test(fx))||(/\bdried\b|\bdry\b/i.test(fi)&&/\bcan(ned)?\b/i.test(fx))||(/90.?second|instant|microwav|ready.?rice/i.test(fx)&&!/90.?second|instant|microwav|ready/i.test(fi)))cov=Math.min(cov,0.5);
     out.push({it:it,s:m/(I.length+P.length-m),cov:cov})});
   out.sort(function(a,b){return b.cov-a.cov||b.s-a.s||a.it.name.localeCompare(b.it.name)});return out}
-function contCount(amt){var a=String(amt||"");if(!/\b(cans?|blocks?|jars?|bottles?|box(es)?|bags?|packages?|pkg|pints?|heads?|bunch(es)?|loaf|loaves|cartons?|containers?)\b/i.test(a))return 0;
+function contCount(amt){var a=String(amt||"").replace(/^\s*about\s+/i,"").replace(/^\s*\d+\s+to\s+(\d+)/i,"$1");if(!/\b(cans?|blocks?|jars?|bottles?|box(es)?|bags?|packages?|packs?|pkg|pints?|heads?|bunch(es)?|loaf|loaves|cartons?|containers?|pouch(es)?|tubs?)\b/i.test(a))return 0;
   var m=a.match(/^\s*(\d+)?\s*(?:(\d+)\/(\d+))?/);var v=0;if(m){if(m[1])v+=+m[1];if(m[2]&&m[3])v+=(+m[2])/(+m[3])}return Math.max(1,Math.ceil(v||1))}
-function buildPU(r){var P=pantryApi();var items=P?P.items():[];
+function buildPU(r){var P=pantryApi();var items=P?P.items():[];r=scaledView(r); /* amounts as cooked tonight, with guests */
   var mem=(P&&P.memory&&P.memory())||{};
   var rows=(r.ingredients||[]).filter(function(i){var c=ingClean(i.name);return c!==""&&!/^\s*(kosher |sea |black |table )?(salt|pepper)(,? (and|plus) (black )?pepper)?\b(,.*)?$/i.test(c)}).map(function(i){var c=candList(i,items);var best=(c[0]&&c[0].cov>=1)?c[0].it:null;var cc=contCount(i.amt);var mid=mem[pkey(i)];var rem=false;
     if(mid&&items.some(function(x){return x.id===mid})){best={id:mid};rem=true}
@@ -628,7 +633,7 @@ window.CookTab={
   forDate:function(d){var f=null;S.recipes.forEach(function(r){if(r.date===d)f=r});return f},
   has:function(id){return !!byId(id)},
   idInHash:function(){var q="";try{q=location.hash+location.search}catch(e){}var f=null;S.recipes.forEach(function(r){if(q&&q.indexOf(r.id)>=0)f=r});return f?f.id:null},
-  pantry:function(id){var r=byId(id);if(r){S.auto=true;S.cur=r;S.fb=newFb(false);S.pu=null;S.mode="pantry";render();window.scrollTo(0,0);return true}return false},
+  pantry:function(id){var r=byId(id);if(r){S.auto=true;S.cur=r;var sv=ls("cook:"+r.id)||{};S.eat=sv.eat||eatDefault();S.fb=newFb(false);S.pu=null;S.mode="pantry";render();window.scrollTo(0,0);return true}return false},
   feedback:function(id){var r=byId(id);if(r){S.auto=true;S.cur=r;S.fb=newFb(false);S.mode="fb";render();window.scrollTo(0,0);return true}return false},
   refresh:function(){var a=document.activeElement;if((S.mode==="fb"||S.mode==="pantry")&&app&&a&&app.contains(a)&&/^(INPUT|TEXTAREA)$/.test(a.tagName))return;render()},
   active:function(){return !!app}
