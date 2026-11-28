@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head>
-<meta name="app-v" content="2026-11-28f"><meta charset="utf-8">
+<meta name="app-v" content="2026-11-28g"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#b4491f">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -802,6 +802,11 @@ function mealCard(m){
   else if(m.status==="swap")d.appendChild(el("span","chip warn","Wants a swap"));
   else d.appendChild(el("span","chip","Draft"));
   c.appendChild(d);
+  if(mst&&S.canWrite&&S.db){var rcm=window.CookTab.forDate(m.date);if(rcm){var mr=el("div","row");mr.style.cssText="align-items:center;gap:6px;margin:2px 0 6px";mr.appendChild(el("span","mut","Made it?"));
+    [["made","Yes"],["skipped","Not made"]].forEach(function(o){var on=mst===o[0];var bt=el("button",on?"b p":"b",(on?"✓ ":"")+o[1]);bt.style.cssText="padding:4px 10px;font-size:13px";bt.disabled=S.busy||on;
+      bt.onclick=function(){write(S.db.doc("recipes/"+rcm.id).update(cookedPatch(rcm,m.date,o[0])))};mr.appendChild(bt)});
+    if(mst==="skipped")mr.appendChild(el("span","mut","Still want it? Ask in the Ask tab to move it to another night."));
+    c.appendChild(mr)}}
   c.appendChild(el("div","title",m.title));
   var mt=el("div","meta");
   if(m.kind==="takeout")mt.appendChild(el("span","chip","Takeout night"));
