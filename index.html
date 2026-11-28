@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head>
-<meta name="app-v" content="2026-11-28e"><meta charset="utf-8">
+<meta name="app-v" content="2026-11-28f"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#b4491f">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -445,10 +445,10 @@ function renderPantryConfirm(r){
   go.onclick=function(){PU.busy=true;PU.err="";render();P.apply(use.map(function(x){return {id:x.id,k:x.k,low:x.low}})).then(function(n){PU.busy=false;
     if(n<0){PU.err="Could not update the pantry. Check your connection and try again.";render();return}
     try{if(P.remember)P.remember(PU.rows.filter(function(x){return x.id&&(x.use||x.rem)}).map(function(x){return {key:pkey(x.ing),id:x.id}}))}catch(e){}
-    try{if(P.mark&&r.date)P.mark(r.id,r.date)}catch(e){}
+    try{if(P.mark&&r.date)P.mark(r.id,r.date,"made")}catch(e){}
     if(S.fb){S.fb.pdone=n;S.fb.pfirst=false}S.pu=null;S.mode="fb";render();window.scrollTo(0,0)})};
   app.appendChild(go);
-  if(pf1){var skp=el("button",null,"Skip, I didn't cook it");skp.style.cssText="width:100%;padding:12px;margin:6px 0";skp.onclick=function(){try{if(P&&P.mark&&r.date)P.mark(r.id,r.date)}catch(e){}S.fb.pfirst=false;S.pu=null;S.mode="fb";render();window.scrollTo(0,0)};app.appendChild(skp)}}
+  if(pf1){var skp=el("button",null,"Skip, I didn't cook it");skp.style.cssText="width:100%;padding:12px;margin:6px 0";skp.onclick=function(){try{if(P&&P.mark&&r.date)P.mark(r.id,r.date,"skipped")}catch(e){}S.fb.pfirst=false;S.pu=null;S.mode="fb";render();window.scrollTo(0,0)};app.appendChild(skp)}}
 
 function ingRow(i,hl,r){
   var row=el("label","ing"+(S.done[i.id]?" done":"")+(hl?" hl":""));
@@ -724,7 +724,7 @@ function renderPantryModal(){var old=document.getElementById("pmodal");if(old)ol
   bx.appendChild(el("div","note",owe.length===1?"This dinner was cooked but its ingredients haven't been taken out of the pantry yet:":"These dinners were cooked but their ingredients haven't been taken out of the pantry yet:"));
   owe.forEach(function(o){var rw=el("div","prow");var t=el("div");t.appendChild(el("b",null,o.m.title));t.appendChild(el("div","note",fmtDate(o.m.date)));rw.appendChild(t);var ct=el("div","ctl");
     var ub=el("button","b p","Update pantry");ub.onclick=function(){ov.remove();setTab("cook");window.CookTab.pantry(o.rc.id)};ct.appendChild(ub);
-    var sk=el("button","b","Didn't cook it");sk.onclick=function(){sk.disabled=true;write(S.db.doc("recipes/"+o.rc.id).update({pantryFor:o.m.date}))};ct.appendChild(sk);rw.appendChild(ct);bx.appendChild(rw)});
+    var sk=el("button","b","Didn't cook it");sk.onclick=function(){sk.disabled=true;write(S.db.doc("recipes/"+o.rc.id).update(cookedPatch(o.rc,o.m.date,"skipped")))};ct.appendChild(sk);rw.appendChild(ct);bx.appendChild(rw)});
   var later=el("button","b","Remind me later");later.style.cssText="width:100%;margin-top:10px";later.onclick=function(){pmSnooze(3);ov.remove()};bx.appendChild(later);
   bx.appendChild(el("div","note","Later hides this for 3 hours. The Week tab keeps the list until it's done."));
   ov.onclick=function(e){if(e.target===ov){pmSnooze(3);ov.remove()}};
@@ -758,7 +758,7 @@ function renderWeek(v){
     if(owe.length){var oc=el("div","card");oc.appendChild(el("div","day","Pantry not updated yet"));oc.appendChild(el("div","note","Mark what these dinners used so the pantry stays right. It takes about a minute each."));
       owe.forEach(function(o){var rw=el("div","prow");rw.appendChild(el("b",null,o.m.title));var ct=el("div","ctl");
         var ub=el("button","b p","Update pantry");ub.onclick=function(){setTab("cook");window.CookTab.pantry(o.rc.id)};ct.appendChild(ub);
-        var sk=el("button","b","Didn't cook it");sk.disabled=S.busy;sk.onclick=function(){write(S.db.doc("recipes/"+o.rc.id).update({pantryFor:o.m.date}))};ct.appendChild(sk);rw.appendChild(ct);oc.appendChild(rw)});
+        var sk=el("button","b","Didn't cook it");sk.disabled=S.busy;sk.onclick=function(){write(S.db.doc("recipes/"+o.rc.id).update(cookedPatch(o.rc,o.m.date,"skipped")))};ct.appendChild(sk);rw.appendChild(ct);oc.appendChild(rw)});
       v.appendChild(oc)}}
   if(!searching&&S.wk===cur){var los=(S.pantry||[]).filter(function(x){return x.state!=="used"&&x.leftover&&x.loc!=="Freezer"}).sort(function(a,b){return (soonest(a)||0)-(soonest(b)||0)});
     if(los.length){var lc=el("div","card");lc.appendChild(el("div","day","Leftovers in the fridge"));
@@ -782,11 +782,23 @@ function renderWeek(v){
     if(c){c.scrollIntoView({block:"start",behavior:"smooth"});c.style.outline="2px solid var(--acc,#2d8086)";setTimeout(function(){c.style.outline=""},1800)}else window.scrollTo({top:0,behavior:"smooth"})},60)}
 }
 
+/* Whether a dinner was made: recipes keep cooked[date] = "made" | "skipped" (set by the pantry update or "Didn't cook it").
+   Older nights only have pantryFor, which means the pantry step was done, so they count as made. */
+function cookedPatch(rc,date,how){var c=Object.assign({},(rc&&rc.cooked)||{});c[date]=how;return {pantryFor:date,cooked:c}}
+function madeState(m){if(!m||!m.date||m.kind&&m.kind!=="dinner")return "";var rc=window.CookTab&&window.CookTab.forDate?window.CookTab.forDate(m.date):null;if(!rc)return "";
+  var c=rc.cooked&&rc.cooked[m.date];if(c)return c;if(rc.pantryFor===m.date)return "made";
+  if((S.fbs||[]).some(function(f){return f.rid===rc.id&&f.ts&&(function(n){return n.getFullYear()+"-"+("0"+(n.getMonth()+1)).slice(-2)+"-"+("0"+n.getDate()).slice(-2)})(new Date(f.ts))===m.date}))return "made";
+  return m.date<localIso()?"unmarked":""}
 function mealCard(m){
   var c=el("div","card");if(m.date)c.setAttribute("data-mdate",m.date);
   var d=el("div","day");d.appendChild(el("span",null,DAYS[m.day]||m.day));
   if(m.date&&m.date===localIso())d.appendChild(el("span","chip warn","Today"));
-  if(m.status==="approved")d.appendChild(el("span","chip ok","Approved"));
+  var mst=m.status==="approved"?madeState(m):"";
+  if(mst==="made")d.appendChild(el("span","chip ok","Made ✓"));
+  else if(mst==="skipped")d.appendChild(el("span","chip","Didn't make it"));
+  else if(m.status==="approved"&&(m.kind==="takeout"||m.kind==="away")&&m.date&&m.date<localIso())d.appendChild(el("span","chip","Done"));
+  else if(mst==="unmarked")d.appendChild(el("span","chip warn","Made? Not marked yet"));
+  else if(m.status==="approved")d.appendChild(el("span","chip ok","Approved"));
   else if(m.status==="swap")d.appendChild(el("span","chip warn","Wants a swap"));
   else d.appendChild(el("span","chip","Draft"));
   c.appendChild(d);
@@ -1969,7 +1981,7 @@ window.CookExt={people:function(){return (S.people||[]).map(function(p){return {
     return S.db.collection("pantry").add({name:nm,size:"container",lots:[{n:1,exp:eat}],loc:loc,state:"have",leftover:lo,
       note:(loc==="Freezer"?"Frozen "+fmtDate(day)+". Best quality within "+(L.freeze||"2 to 3 months")+"; thaw in the fridge. ":"Cooked "+fmtDate(day)+". ")+"Reheat: "+(L.reheat||"to 165°F; soups and sauces to a rolling boil."),restock:""})
       .then(function(){return loc==="Freezer"?"In the freezer. Best by "+fmtDate(eat)+" for quality.":"In the fridge. Eat by "+fmtDate(eat)+"."+(lo.kidBy?" "+(kidNm()||"Kids")+"'s portions by "+fmtDate(lo.kidBy)+" (rice).":"")}).catch(function(){return "Couldn't save the leftovers. Try again from the Pantry tab."})},
-  mark:function(rid,date){if(!S.db)return Promise.resolve();return S.db.doc("recipes/"+rid).update({pantryFor:date}).catch(function(){})},
+  mark:function(rid,date,how){if(!S.db)return Promise.resolve();var rc=(S.recipes||[]).filter(function(x){return x.id===rid})[0]||{};return S.db.doc("recipes/"+rid).update(cookedPatch(rc,date,how||"made")).catch(function(){})},
   apply:function(uses){if(!S.db)return Promise.resolve(-1);var agg={},low={};uses.forEach(function(u){if(!u.id)return;if(u.k>0)agg[u.id]=(agg[u.id]||0)+u.k;if(u.low)low[u.id]=1;if(!(u.id in agg))agg[u.id]=agg[u.id]||0});
     var jobs=[];Object.keys(agg).forEach(function(id){var x=(S.pantry||[]).filter(function(p){return p.id===id})[0];if(!x)return;if(!agg[id]&&!low[id])return;var nx=agg[id]?useOne(lotsOf(x),agg[id]):lotsOf(x);var pt={lots:nx,state:nx.length?"have":"used"};if(low[id])pt.low=localIso();jobs.push(putPantry(x,pt))});
     return Promise.all(jobs).then(function(){return jobs.length}).catch(function(){return -1})}
