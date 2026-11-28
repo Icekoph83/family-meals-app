@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head>
-<meta name="app-v" content="2026-11-28b"><meta charset="utf-8">
+<meta name="app-v" content="2026-11-28c"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#b4491f">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -243,7 +243,7 @@ function eatCard(){
   return c}
 function hasPrep(r){return (r.prep||[]).length||(r.equip||[]).length||(r.flow||[]).length}
 function norm(t){return String(t||"").toLowerCase().replace(/\s+/g," ").trim()}
-function eqState(n){var L=(window.CookExt&&window.CookExt.equip&&window.CookExt.equip())||[];var f=null;var en=function(t){return String(t||"").toLowerCase().replace(/\(.*?\)/g," ").replace(/&/g," and ").replace(/[^a-z0-9 ]+/g," ").replace(/\s+/g," ").trim()};L.forEach(function(x){if(en(x.name)===en(n))f=x});if(!f)return "unset";return f.have==="yes"?"yes":f.have==="no"?"no":"unset"}
+function eqState(n){var L=(window.CookExt&&window.CookExt.equip&&window.CookExt.equip())||[];var f=null;var en=function(t){return String(t||"").toLowerCase().replace(/\(.*?\)/g," ").replace(/&/g," and ").replace(/[^a-z0-9 ]+/g," ").replace(/\s+/g," ").trim()};L.forEach(function(x){if(en(x.name)===en(n))f=x});if(!f)L.forEach(function(x){if(!f&&(x.aka||[]).some(function(a){return en(a)===en(n)}))f=x});if(!f)return "unset";return f.have==="yes"?"yes":f.have==="no"?"no":"unset"}
 function ingMap(r){var m={};(r.ingredients||[]).forEach(function(i){m[i.id]=i});return m}
 function wakeOn(){try{if(navigator.wakeLock&&!S.wake){navigator.wakeLock.request("screen").then(function(w){S.wake=w;w.addEventListener("release",function(){S.wake=null})}).catch(function(){})}}catch(e){}}
 document.addEventListener("visibilitychange",function(){if(!document.hidden&&S.cur)wakeOn()});
