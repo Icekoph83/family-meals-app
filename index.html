@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head>
-<meta name="app-v" content="2026-11-28c"><meta charset="utf-8">
+<meta name="app-v" content="2026-11-28d"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#b4491f">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -220,10 +220,26 @@ function scaleAmt(amt,f,only,name){amt=String(amt==null?"":amt);if(Math.abs(f-1)
   if(bare){var o=qFmt0(qParse(bare[1])*f);if(bare[3])o+=bare[2]+qFmt0(qParse(bare[3])*f);return o}
   return scaleText(amt,f,only)}
 function qFmt0(v){var r=Math.max(0.5,Math.round(v*2)/2),w=Math.floor(r);return w>0?(r-w?w+" 1/2":String(w)):"1/2"}
+/* Cook times don't scale with the amount of food: a bigger batch changes how you cook (batches, bigger pot, a second pan)
+   more than the time on the clock. One tip per kind of step, added the first time that kind of step appears. */
+function batchTip(t,f){t=String(t||"").toLowerCase();var up=f>=1.25,dn=f<=0.75;if(!up&&!dn)return "";
+  if(up){
+    if(/pressure|instant pot|\bip\b/.test(t))return "(Bigger batch: the pressure time stays the same, since it depends on the size of the pieces, but the pot takes several minutes longer to come up to pressure. Stay under the max-fill line, half full for rice and beans.)";
+    if(/air fry|air-fry|ninja basket|basket/.test(t))return "(Bigger batch: keep one layer in the basket. Cook in batches, about the same time each, so this step takes about "+(f>=1.6?"twice":"half again")+" as long.)";
+    if(/sheet pan|roast/.test(t))return "(Bigger batch: spread it across a second sheet pan instead of piling it up, swap the pans halfway, and allow 5 to 10 extra minutes.)";
+    if(/baking dish|casserole|\bbake\b|lasagna/.test(t))return "(Bigger batch: a fuller or deeper dish takes longer. Start checking at the written time and expect up to a third more; it's done when the center is hot.)";
+    if(/\bsear|saut|brown|pan-fry|stir-fry|\bskillet|\bcook the (chicken|turkey|beef|tofu|cutlets)/.test(t))return "(Bigger batch: don't crowd the pan or it steams instead of browning. Cook in "+(f>=1.6?"2 batches":"2 batches if it's crowded")+", about the same time each.)";
+    if(/boil|pasta|noodle|udon|farfalle|cavatappi|orzo/.test(t))return "(Bigger batch: use the biggest pot with plenty of water. It takes 3 to 5 extra minutes to come back to a boil; the cook time itself is the same.)";
+    if(/simmer|bring .{0,20}to a boil/.test(t))return "(Bigger batch: a fuller pot takes longer to come to a simmer; the simmer time itself stays about the same.)";
+  }else{
+    if(/sheet pan|roast|baking dish|casserole|\bbake\b/.test(t))return "(Smaller batch: start checking 5 to 10 minutes early.)";
+    if(/pressure|instant pot/.test(t))return "(Smaller batch: keep at least the minimum liquid the pot needs, 1 cup for the Duo, even if the rest is scaled down.)";
+  }
+  return ""}
 function scaledView(r){var f=eatFactor(S.eat),full=!!(S.eat&&S.eat.full);if(Math.abs(f-1)<0.01)return r;
   var c={};for(var k in r)c[k]=r[k];
   c.ingredients=(r.ingredients||[]).map(function(i){var n={};for(var k in i)n[k]=i[k];n.amt=scaleAmt(i.amt,f,full,i.name);return n});
-  c.steps=(r.steps||[]).map(function(s){var n={};for(var k in s)n[k]=s[k];n.text=scaleText(s.text,f,full);return n});
+  var seen={};c.steps=(r.steps||[]).map(function(s){var n={};for(var k in s)n[k]=s[k];n.text=scaleText(s.text,f,full);var tp=batchTip(s.text,f);if(tp&&!seen[tp]){seen[tp]=1;n.text+=" "+tp}return n});
   c.prep=(r.prep||[]).map(function(s){var n={};for(var k in s)n[k]=s[k];n.text=scaleText(s.text,f,full);return n});
   return c}
 function eatLabel(e){e=eatNorm(e);var n=hhPeople().filter(function(p){return eatOn(e,p)}).map(function(p){return p.name});if(e.xa)n.push(e.xa+" adult guest"+(e.xa>1?"s":""));if(e.xk)n.push(e.xk+" child guest"+(e.xk>1?"ren":""));return n.length?n.join(", "):"nobody"}
@@ -239,7 +255,7 @@ function eatCard(){
   else if(Math.abs(f-1)<0.01){c.appendChild(el("div","mut","Usual household, so amounts are as written."))}
   else{var fb=el("button",e.full?"pri":"",(e.full?"✓ ":"")+"Cook the full batch (leftovers)");fb.style.margin="6px 0";fb.onclick=function(){e.full=!e.full;save();render()};c.appendChild(fb);
     if(e.full){c.appendChild(el("div","mut","Cook it as written for leftovers. Only frozen rice cubes are cut back to "+Math.round(f*100)+"% for tonight's "+eatLabel(e)+"; keep the rest frozen. The leftovers' eat-by still applies."));return c}
-    c.appendChild(el("div","mut","Cooking for "+eatLabel(e)+": amounts and quantities in the steps are scaled to about "+Math.round(f*100)+"% of the recipe. Cook times and temperatures are not scaled, so check doneness a little early with a smaller batch."))}
+    c.appendChild(el("div","mut","Cooking for "+eatLabel(e)+": amounts in the ingredients and steps are scaled to about "+Math.round(f*100)+"% of the recipe. Cook times mostly stay the same, because they depend on the size of the pieces and the heat, not how much food there is. "+(f>=1.25?"What changes is how you cook it (batches in the pan, a second sheet pan, a bigger pot), so the steps say where to expect extra time. Doneness temperatures don't change.":"With a smaller batch, check doneness a little early.")))}
   return c}
 function hasPrep(r){return (r.prep||[]).length||(r.equip||[]).length||(r.flow||[]).length}
 function norm(t){return String(t||"").toLowerCase().replace(/\s+/g," ").trim()}
