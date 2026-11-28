@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head>
-<meta name="app-v" content="2026-11-24d"><meta charset="utf-8">
+<meta name="app-v" content="2026-11-28a"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#b4491f">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -680,7 +680,10 @@ function isoD(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0
 function satOf(iso){var p=String(iso||"").split("-");if(p.length<3)return "";var d=new Date(+p[0],+p[1]-1,+p[2]);d.setDate(d.getDate()-((d.getDay()+1)%7));return isoD(d)}
 function wkOf(m){return m.week||satOf(m.date)||""}
 function weekKeys(){var o={};(S.meals||[]).forEach(function(m){var k=wkOf(m);if(k)o[k]=1});return Object.keys(o).sort()}
-function curWk(){var ks=weekKeys();if(!ks.length)return "";var t=satOf(isoD(new Date()));if(ks.indexOf(t)>=0)return t;var past=ks.filter(function(k){return k<=t});return past.length?past[past.length-1]:ks[0]}
+function curWk(){var ks=weekKeys();if(!ks.length)return "";
+  /* A plan's last night can fall on the next Saturday (a Sun-Sat plan filed under its Saturday key), so first use the week that tonight's dinner belongs to. */
+  var td=localIso(),tm=(S.meals||[]).filter(function(m){return m.date===td&&wkOf(m)})[0];if(tm)return wkOf(tm);
+  var t=satOf(isoD(new Date()));if(ks.indexOf(t)>=0)return t;var past=ks.filter(function(k){return k<=t});return past.length?past[past.length-1]:ks[0]}
 function mealsIn(k){return (S.meals||[]).filter(function(m){return wkOf(m)===k||(!wkOf(m)&&k===curWk())}).sort(function(a,b){var x=a.date||"",y=b.date||"";return x<y?-1:x>y?1:(a.order||0)-(b.order||0)})}
 function planMeals(){return mealsIn(curWk())}
 function addDays(iso,n){var p=iso.split("-");var d=new Date(+p[0],+p[1]-1,+p[2]);d.setDate(d.getDate()+n);return isoD(d)}
@@ -719,7 +722,8 @@ function renderWeek(v){
     var pv=el("button","b","‹ Earlier");pv.disabled=i<=0;pv.onclick=function(){S.wk=ks[i-1];render()};
     var nx=el("button","b","Later ›");nx.disabled=i<0||i>=ks.length-1;nx.onclick=function(){S.wk=ks[i+1];render()};
     var mid=el("div");mid.style.cssText="text-align:center;flex:1;min-width:0";
-    mid.appendChild(el("div","title",shortD(S.wk)+" to "+shortD(addDays(S.wk,6))));
+    var wds=mealsIn(S.wk).map(function(m){return m.date}).filter(Boolean).sort(),wa=wds[0]&&wds[0]<S.wk?wds[0]:S.wk,wz=wds.length&&wds[wds.length-1]>addDays(S.wk,6)?wds[wds.length-1]:addDays(S.wk,6);
+    mid.appendChild(el("div","title",shortD(wa)+" to "+shortD(wz)));
     var ok0=list.filter(function(m){return m.status==="approved"}).length;
     mid.appendChild(el("div","note",(S.wk===cur?"This week":(S.wk<cur?"Past week":"Coming up"))+(list.length?" · "+ok0+" of "+list.length+" approved":"")));
     nav.appendChild(pv);nav.appendChild(mid);nav.appendChild(nx);v.appendChild(nav);var navShown=true;
