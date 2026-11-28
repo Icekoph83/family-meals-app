@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head>
-<meta name="app-v" content="2026-11-28a"><meta charset="utf-8">
+<meta name="app-v" content="2026-11-28b"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#b4491f">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1735,7 +1735,7 @@ function renderShop(v){
   h.appendChild(q2);
   var ms=mainStore();h.appendChild(el("div","note",ms?"Shopping at "+storeLabel(ms)+". Change it on the Household tab.":"Tip: pick your stores on the Household tab so prices and Instacart use the right one."));
   if(S.skyMsg)h.appendChild(el("div","status",S.skyMsg));
-  h.appendChild(el("div","note",mode==="store"?(skyOn()?"The list is organized by store section. Send list to Skylight puts it on the Skylight grocery list.":"The list is organized by store section. Take it with you and tap Bought it as you go, or copy it below."):"The list is just the products and sizes to search for, one per line. Copy it into Instacart, or ask Claude to build the cart if the Instacart connection is on."));
+  h.appendChild(el("div","note",mode==="store"?(skyOn()?"The list is organized by store section. Send list to Skylight puts it on the Skylight grocery list. To order online instead, open the Skylight app's grocery list and tap Order (Walmart or Instacart); you check out there.":"The list is organized by store section. Take it with you and tap Bought it as you go, or copy it below."):"The list is just the products and sizes to search for, one per line. Copy it into Instacart, or ask Claude to build the cart if the Instacart connection is on."));
   var sm=el("div","sum");sm.appendChild(el("span","chip",buy.length+" items to buy"));sm.appendChild(el("span","chip",chk.length+" to check at home"));var tot=0,np=0;buy.forEach(function(x){if(typeof x.est==="number")tot+=x.est;else np++});if(tot>0)sm.appendChild(el("span","chip","About $"+tot.toFixed(2)+" estimated"+(np?" ("+np+" unpriced)":"")));h.appendChild(sm);
   if(stores.length>1){var sr=el("div","row");sr.style.marginTop="10px";var allB=sh.filter(function(x){return x.kind!=="check"&&!x.have&&!pastOf(x)});
     [""].concat(stores).forEach(function(st){var its=allB.filter(function(x){return !st||x.store===st});var tt=its.reduce(function(a,x){return a+(typeof x.est==="number"?x.est:0)},0);
