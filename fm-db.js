@@ -192,10 +192,12 @@
         '<select id="fm-w" style="width:100%;padding:12px;font:inherit;border-radius:10px;border:1px solid var(--line,#e6dccb);background:var(--card,#fff);color:inherit"><option value="jake">Jake</option><option value="maggie">Maggie</option></select>' +
         '<p id="fm-e" style="color:#b4491f;min-height:20px;font-size:14px;margin:12px 0 0"></p>' +
         '<button id="fm-b" style="width:100%;padding:13px;font:inherit;font-weight:600;border-radius:10px;border:0;background:var(--accent,#b4491f);color:var(--accent-ink,#fff);cursor:pointer">Connect</button>' +
-        '<p style="color:var(--mute,#6f665a);font-size:13px;margin:16px 0 0">The token stays in this browser only. Your family data is stored in a private repo, never in this page.</p>';
+        '<p style="color:var(--mute,#6f665a);font-size:13px;margin:16px 0 0">The token stays in this browser only. Your family data is stored in a private repo, never in this page.</p>' +
+        '<button id="fm-sbsw" type="button" style="width:100%;padding:13px;font:inherit;font-weight:600;border-radius:10px;border:1px solid var(--line,#e6dccb);background:transparent;color:inherit;cursor:pointer;margin-top:14px">Sign in with email instead</button>';
       o.appendChild(box); document.body.appendChild(o);
       var e = box.querySelector("#fm-e"); if (note) e.textContent = note;
       var b = box.querySelector("#fm-b");
+      var sbsw = box.querySelector("#fm-sbsw"); if (sbsw) sbsw.onclick = function () { try { localStorage.setItem("fm:backend", "sb") } catch (x) {} location.reload() };
       var w = lsGet(K_WHO); if (w) box.querySelector("#fm-w").value = w;
       b.onclick = function () {
         var t = box.querySelector("#fm-t").value.trim(); if (!t) { e.textContent = "Paste the token first."; return }

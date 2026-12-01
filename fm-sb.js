@@ -140,6 +140,7 @@
       var p = field(box, "Password", "fm-p", "password"); p.autocomplete = "current-password";
       var m = msg(box); if (note) m.textContent = note;
       var go = btn(box, "Sign in"); var sw = btn(box, "I need to create an account", BTN2);
+      var gk = btn(box, "Use a GitHub access key instead", BTN2); gk.onclick = function () { try { localStorage.setItem("fm:backend", "gh") } catch (x) {} location.reload() };
       sw.onclick = function () { mode = mode === "in" ? "up" : "in"; go.textContent = mode === "in" ? "Sign in" : "Create account"; sw.textContent = mode === "in" ? "I need to create an account" : "I already have an account"; p.autocomplete = mode === "in" ? "current-password" : "new-password"; m.textContent = "" };
       go.onclick = function () {
         var em = e.value.trim(), pw = p.value; if (!em || !pw) { m.textContent = "Enter your email and password."; return }
