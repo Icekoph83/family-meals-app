@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head>
-<meta name="app-v" content="2026-12-02b"><meta charset="utf-8">
+<meta name="app-v" content="2026-12-02c"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#24402F">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -251,6 +251,7 @@ button.b.p{font-weight:800}
 #ck .ck-baby{background:var(--warnbg)}
 :root[data-theme="dark"] #ck .ck-baby{background:var(--card);border:1px solid var(--hi2)}
 .lookcard .seg{margin-top:6px}
+.pbar{height:8px;border-radius:6px;background:var(--line);overflow:hidden;margin:12px 0 4px}.pbar i{display:block;height:100%;background:var(--ok)}
 .leftpick{margin:8px 0 2px;padding:10px 12px;border-radius:14px;background:var(--card2);border:1px solid var(--line)}
 .leftpick .ctl{margin-top:6px}
 .fridge-top{flex-wrap:wrap}
@@ -1622,6 +1623,28 @@ function totalOf(x){return q4(lotsOf(x).reduce(function(s,l){return s+l.n},0))}
 function soonest(x){var best=null;lotsOf(x).forEach(function(l){if(l.n>0&&l.exp){var d=dleft(l.exp);if(best===null||d<best)best=d}});return best}
 function putPantry(x,patch){var d={name:x.name,size:sizeOf(x),lots:cleanLots(lotsOf(x)),loc:x.loc||"Pantry",note:x.note||"",state:x.state||"have",restock:x.restock||""};if(x.leftover)d.leftover=x.leftover;if(x.low)d.low=x.low;if(x.seen)d.seen=x.seen;if(x.photo)d.photo=x.photo;for(var k in patch)d[k]=patch[k];if(d.low===false||d.state==="used")delete d.low;if(d.lots&&d.state!=="used"&&!d.lots.length&&!("state" in patch))d.state="used";return S.db.doc("pantry/"+x.id).set(d)}
 /* "Used some": pick how much is left. Counts are in whole packages (2 bags, 1 jar), so ¾ means three-quarters of one. */
+function checkRow(x,dis,key){var row=el("div","prow");var top=el("div","top");var t=el("div");t.style.flex="1";t.appendChild(el("div","nm",x.name+(lotsOf(x).length&&totalOf(x)!==1?" · "+(Math.round(totalOf(x)*100)/100):"")));
+  var bm=/Bought ([A-Z][a-z]{2} \d+)/.exec(x.note||"");var sub=[];if(sizeOf(x))sub.push(sizeOf(x));if(bm)sub.push("Bought "+bm[1]);else if(x.leftover&&x.leftover.cooked)sub.push("Cooked "+fmtDate(x.leftover.cooked));if(sub.length)t.appendChild(el("div","note",sub.join(" · ")));top.appendChild(t);row.appendChild(top);
+  var fb=el("div","ctl");var sb=el("button","b","Still here");sb.disabled=dis;sb.onclick=function(){write(putPantry(x,{seen:localIso()}))};fb.appendChild(sb);
+  if(totalOf(x)>0.1){var ub2=el("button","b"+(S[key]===x.id?" p":""),"Used some");ub2.disabled=dis;ub2.onclick=function(){S[key]=S[key]===x.id?null:x.id;render()};fb.appendChild(ub2)}
+  var gb=el("button","b","Gone");gb.disabled=dis;gb.onclick=function(){write(putPantry(x,{lots:[],state:"used"}))};fb.appendChild(gb);row.appendChild(fb);
+  if(S[key]===x.id)row.appendChild(leftChooser(x,dis,function(){S[key]=null}));return row}
+/* Full pantry check, shelf by shelf: everything not confirmed in the last 14 days (5 for the fridge). */
+function needsCheck(x){var lim=(x.loc||"Pantry")==="Fridge"?-5:-14;return !x.seen||dleft(x.seen)<lim}
+function pantryCheckCard(have,dis){var c=el("div","card");var loc=S.pcheck;
+  var top=el("div","top");top.appendChild(el("h2",null,"Pantry check"));top.firstChild.style.flex="1";var done=el("button","b","Done");done.onclick=function(){S.pcheck=null;render();window.scrollTo(0,0)};top.appendChild(done);c.appendChild(top);
+  c.appendChild(el("div","note","Go shelf by shelf. Tap Still here, Used some or Gone for each thing. Anything you can't find, tap Gone so plans stop counting on it."));
+  var sg=el("div","seg");sg.style.marginTop="8px";var left={};var locs=LOCS.slice();have.forEach(function(x){var L=x.loc||"Pantry";if(locs.indexOf(L)<0)locs.push(L)});
+  locs.forEach(function(L){left[L]=have.filter(function(x){return (x.loc||"Pantry")===L&&needsCheck(x)}).length;var b=el("button",L===loc?"on":"",L+" ("+left[L]+")");b.setAttribute("aria-pressed",String(L===loc));b.onclick=function(){S.pcheck=L;render()};sg.appendChild(b)});c.appendChild(sg);
+  var tot=have.length,todo=Object.keys(left).reduce(function(a,k){return a+left[k]},0);
+  var bar=el("div","pbar");var fi=el("i");fi.style.width=Math.round((tot-todo)/Math.max(1,tot)*100)+"%";bar.appendChild(fi);c.appendChild(bar);
+  c.appendChild(el("div","note",(tot-todo)+" of "+tot+" checked"+(todo?"":". All done!")));
+  var q=have.filter(function(x){return (x.loc||"Pantry")===loc&&needsCheck(x)}).sort(function(a,b){return String(a.name).localeCompare(String(b.name))});
+  if(!q.length)c.appendChild(el("div","empty",loc+" is all checked."));
+  q.slice(0,25).forEach(function(x){c.appendChild(checkRow(x,dis,"pleft"))});
+  if(q.length>25)c.appendChild(el("div","note","Showing 25 of "+q.length+". They'll move up as you go."));
+  if(q.length){var all=el("button","b","Everything else in "+loc+" listed here is still here");all.style.cssText="width:100%;margin-top:10px";all.disabled=dis;all.onclick=function(){write(Promise.all(q.slice(0,25).map(function(x){return putPantry(x,{seen:localIso()})})))};c.appendChild(all)}
+  return c}
 function leftChooser(x,dis,done){var lots=lotsOf(x),T=totalOf(x),box=el("div","leftpick");
   var sz=sizeOf(x);var un=/([a-z]{3,})\s*$/i.exec(String(sz||""));un=un&&!/^(oz|lb|lbs|ml|ct|count|grams?|ounces?|pounds?)$/i.test(un[1])?un[1].toLowerCase():"";box.appendChild(el("div","note","How much is left?"+(un?" Counted in "+un+"s.":"")));
   var row=el("div","ctl"),opts=[];for(var n=Math.ceil(T)-1;n>=1;n--)if(n<T)opts.push([n,n+" left"]);
@@ -1779,18 +1802,15 @@ function renderPantry(v){
   if(soon)sm.appendChild(el("span","chip warn",soon+" within a week"));
   if(gone)sm.appendChild(el("span","chip bad",gone+" expired"));
   if(nodate)sm.appendChild(el("span","chip",nodate+" without a date"));
+  if(S.canWrite&&S.db){var pcb=el("button","b p","Check the whole pantry, shelf by shelf");pcb.style.cssText="width:100%;margin-top:10px";pcb.onclick=function(){S.pcheck="Pantry";render();window.scrollTo(0,0)};sm.appendChild(pcb)}
   var wq=walkQueue();if(wq.length&&S.canWrite&&S.db){var wb=el("button","b p","Photo walk ("+wq.length+" items without a photo)");wb.style.cssText="width:100%;margin-top:10px";wb.onclick=function(){S.walk={ids:walkQueue().map(function(x){return x.id}),i:0,added:0,skipped:0,err:"",busy:false};render();window.scrollTo(0,0)};sm.appendChild(wb)}
   intro.appendChild(sm);v.appendChild(intro)}
+  if(S.pcheck&&!searching&&S.canWrite&&S.db){v.appendChild(pantryCheckCard(have,dis));return}
   /* Fridge check: fresh things drift out of date without anyone entering it. Anything in the fridge not confirmed in the last 5 days gets a one-tap Still here / Gone. */
   var fq=searching?[]:have.filter(function(x){return (x.loc||"")==="Fridge"&&!allExpired(x)&&(!x.seen||dleft(x.seen)<-5)}).sort(function(a,b){return String(a.name).localeCompare(String(b.name))});
   if(fq.length&&S.canWrite&&S.db){var fc=el("div","card");fc.appendChild(el("h2",null,"Fridge check ("+fq.length+")"));
     fc.appendChild(el("div","note","Is each of these still in the fridge and still good? Used some lets you say how much is left. Gone takes it out of the pantry, so the planner and grocery list stop counting on it."));
-    fq.forEach(function(x){var row=el("div","prow");var top=el("div","top");var t=el("div");t.style.flex="1";t.appendChild(el("div","nm",x.name+(lotsOf(x).length&&totalOf(x)!==1?" · "+(Math.round(totalOf(x)*100)/100):"")));
-      var bm=/Bought ([A-Z][a-z]{2} \d+)/.exec(x.note||"");if(bm)t.appendChild(el("div","note","Bought "+bm[1]));else if(x.leftover&&x.leftover.cooked)t.appendChild(el("div","note","Cooked "+fmtDate(x.leftover.cooked)));top.appendChild(t);
-      var fb=el("div","ctl");var sb=el("button","b","Still here");sb.disabled=dis;sb.onclick=function(){write(putPantry(x,{seen:localIso()}))};fb.appendChild(sb);
-      if(totalOf(x)>0.1){var ub2=el("button","b"+(S.fleft===x.id?" p":""),"Used some");ub2.disabled=dis;ub2.onclick=function(){S.fleft=S.fleft===x.id?null:x.id;render()};fb.appendChild(ub2)}
-      var gb=el("button","b","Gone");gb.disabled=dis;gb.onclick=function(){write(putPantry(x,{lots:[],state:"used"}))};fb.appendChild(gb);row.appendChild(top);row.appendChild(fb);
-      if(S.fleft===x.id)row.appendChild(leftChooser(x,dis,function(){S.fleft=null}));fc.appendChild(row)});
+    fq.forEach(function(x){fc.appendChild(checkRow(x,dis,"fleft"))});
     var all=el("button","b","All of these are still here");all.style.cssText="width:100%;margin-top:10px";all.disabled=dis;all.onclick=function(){write(Promise.all(fq.map(function(x){return putPantry(x,{seen:localIso()})})))};fc.appendChild(all);
     v.appendChild(fc)}
   var toss=searching?[]:have.filter(allExpired).sort(function(a,b){return soonest(a)-soonest(b)});
