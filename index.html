@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head>
-<meta name="app-v" content="2026-12-02d"><meta charset="utf-8">
+<meta name="app-v" content="2026-12-02e"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#24402F">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -21,7 +21,7 @@ var L={garden:{tonight:"Tonight",made:"made it ✓",kid:"for {k}:",up:"Time's up
  diner:{tonight:"Tonight's special",made:"Served ✓",kid:"Kids' menu ({k}):",up:"Order up!",week:"This week's menu",step:"Step {n} of {m}",next:"Next",back:"Back",end:"Done"},
  story:{tonight:"Tonight's story",made:"The end ✓",kid:"A note for {k}:",up:"Time's up!",week:"This week's tale",step:"Chapter {n} of {m}",next:"Turn the page",back:"Previous page",end:"The end"}};
 function look(){var l=g("fm:look","garden");return L[l]?l:"garden"}
-function dark(){var h=g("fm:hearth","auto");if(h==="on")return true;if(h==="off")return false;var hr=new Date().getHours();return !!(mq&&mq.matches)||hr>=20||hr<6}
+function dark(){var h=g("fm:hearth","auto");if(h==="on")return true;if(h==="off")return false;var hr=new Date().getHours(),nt=hr>=20||hr<6;if(h==="night")return nt;return !!(mq&&mq.matches)||nt}
 var last="";
 function apply(){var l=look(),d=dark(),k=l+(d?"-d":"");D.setAttribute("data-look",l);D.setAttribute("data-theme",d?"dark":"light");
   var m=document.querySelector('meta[name=theme-color]');if(m)m.content=d?"#2B1F2A":({garden:"#24402F",diner:"#B3213A",story:"#3E2D52"})[l];
@@ -948,8 +948,8 @@ function storyHero(){var h=el("div","story-hero"),night=FMLook.dark();
 function lookCard(){var c=el("div","card lookcard");c.appendChild(el("div","day","Look"));c.appendChild(el("div","note","Saved on this phone only, so each of you can pick your own."));
   var sg=el("div","seg");[["garden","Garden plot"],["diner","Corner diner"],["story","Storybook"]].forEach(function(o){var b=el("button",FMLook.look()===o[0]?"on":"",o[1]);b.setAttribute("aria-pressed",String(FMLook.look()===o[0]));b.onclick=function(){FMLook.set("fm:look",o[0]);render()};sg.appendChild(b)});c.appendChild(sg);
   c.appendChild(el("div","day","Hearth (dark look)"));c.lastChild.style.marginTop="14px";
-  var hv=FMLook.get("fm:hearth","auto"),sg2=el("div","seg");[["auto","At night and in dark mode"],["on","Always"],["off","Never"]].forEach(function(o){var b=el("button",hv===o[0]?"on":"",o[1]);b.setAttribute("aria-pressed",String(hv===o[0]));b.onclick=function(){FMLook.set("fm:hearth",o[0]);render()};sg2.appendChild(b)});c.appendChild(sg2);
-  c.appendChild(el("div","note","At night means 8 PM to 6 AM."));return c}
+  var hv=FMLook.get("fm:hearth","auto"),sg2=el("div","seg");[["night","Only at night"],["auto","At night and when my phone is in dark mode"],["on","Always"],["off","Never"]].forEach(function(o){var b=el("button",hv===o[0]?"on":"",o[1]);b.setAttribute("aria-pressed",String(hv===o[0]));b.onclick=function(){FMLook.set("fm:hearth",o[0]);render()};sg2.appendChild(b)});c.appendChild(sg2);
+  c.appendChild(el("div","note","Night is 8 PM to 6 AM."));return c}
 function cookedPatch(rc,date,how){var c=Object.assign({},(rc&&rc.cooked)||{});c[date]=how;return {pantryFor:date,cooked:c}}
 function madeState(m){if(!m||!m.date||m.kind&&m.kind!=="dinner")return "";var rc=window.CookTab&&window.CookTab.forDate?window.CookTab.forDate(m.date):null;if(!rc)return "";
   var c=rc.cooked&&rc.cooked[m.date];if(c)return c;if(rc.pantryFor===m.date)return "made";
