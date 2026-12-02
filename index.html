@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head>
-<meta name="app-v" content="2026-12-02c"><meta charset="utf-8">
+<meta name="app-v" content="2026-12-02d"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#24402F">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -805,7 +805,7 @@ function closeEdit(){S.edit=null;holdAny();render()}
 function editForm(fields,save){
   var f=el("div","alts");var ins={};
   fields.forEach(function(d){var w=el("div");w.style.marginTop="8px";w.appendChild(el("div","who",d.label));var i;
-    if(d.opts){i=el("select");i.style.width="100%";d.opts.concat(d.val&&d.opts.indexOf(d.val)<0?[d.val]:[]).forEach(function(o){var op=el("option",null,o);op.value=o;if(o===d.val)op.selected=true;i.appendChild(op)})}
+    if(d.opts){i=el("select");i.style.width="100%";d.opts.concat(d.val&&d.opts.indexOf(d.val)<0?[d.val]:[]).forEach(function(o){var op=el("option",null,d.optLabel?d.optLabel(o):o);op.value=o;if(o===d.val)op.selected=true;i.appendChild(op)})}
     else{i=el("input");if(d.type){i.type=d.type;if(d.type==="number")i.step="0.01"}i.value=d.val==null?"":d.val}
     ins[d.k]=i;w.appendChild(i);f.appendChild(w)});
   var r=el("div","row");var sv=el("button","b p","Save");
@@ -903,7 +903,7 @@ function renderWeek(v){
         var ub=el("button","b p","Update pantry");ub.onclick=function(){setTab("cook");window.CookTab.pantry(o.rc.id)};ct.appendChild(ub);
         var sk=el("button","b","Didn't cook it");sk.disabled=S.busy;sk.onclick=function(){write(S.db.doc("recipes/"+o.rc.id).update(cookedPatch(o.rc,o.m.date,"skipped")))};ct.appendChild(sk);rw.appendChild(ct);oc.appendChild(rw)});
       v.appendChild(oc)}}
-  if(!searching&&S.wk===cur){var los=(S.pantry||[]).filter(function(x){return x.state!=="used"&&x.leftover&&x.loc!=="Freezer"}).sort(function(a,b){return (soonest(a)||0)-(soonest(b)||0)});
+  if(!searching&&S.wk===cur){var los=(S.pantry||[]).filter(function(x){return x.state!=="used"&&x.leftover&&!isFreezer(x.loc)}).sort(function(a,b){return (soonest(a)||0)-(soonest(b)||0)});
     if(los.length){var lc=el("div","card");lc.appendChild(el("div","day","Leftovers in the fridge"));
       los.forEach(function(x){var d=soonest(x);var rw=el("div","prow");var tp=el("div","top");var t=el("div");t.style.flex="1";t.appendChild(el("b",null,x.name.replace(/^Leftovers:\s*/,"")));
         t.appendChild(el("div","note",d===null?"No eat-by date":d<0?"Past its eat-by date. Throw it out.":d===0?"Eat today, or throw it out tonight.":"Eat by "+fmtDate(addDays(localIso(),d))+" ("+d+" day"+(d===1?"":"s")+")"));tp.appendChild(t);
@@ -1610,7 +1610,10 @@ function renderStaples(v){
 }
 
 
-var LOCS=["Pantry","Fridge","Freezer"];
+var LOCS=["Pantry","Fridge","Freezer","Garage fridge","Garage freezer"];
+/* "Fridge" and "Freezer" are the kitchen ones (kept as stored names so older data still works). The garage unit can run as either. */
+var LOCNAME={Fridge:"Kitchen fridge",Freezer:"Kitchen freezer"};function locName(l){l=l||"Pantry";return LOCNAME[l]||l}
+function isFridge(l){return /fridge/i.test(l||"")}function isFreezer(l){return /freezer/i.test(l||"")}
 function dleft(s){if(!s)return null;var t=new Date(s+"T12:00:00");var n=new Date();n.setHours(12,0,0,0);return Math.round((t-n)/864e5)}
 function sizeOf(x){return x.size!==undefined?x.size:(x.qty||"")}
 function lotsOf(x){if(Array.isArray(x.lots))return x.lots.map(function(l){return {n:Number(l.n)||0,exp:l.exp||""}});return [{n:1,exp:x.exp||""}]}
@@ -1630,20 +1633,20 @@ function checkRow(x,dis,key){var row=el("div","prow");var top=el("div","top");va
   var gb=el("button","b","Gone");gb.disabled=dis;gb.onclick=function(){write(putPantry(x,{lots:[],state:"used"}))};fb.appendChild(gb);row.appendChild(fb);
   if(S[key]===x.id)row.appendChild(leftChooser(x,dis,function(){S[key]=null}));return row}
 /* Full pantry check, shelf by shelf: everything not confirmed in the last 14 days (5 for the fridge). */
-function needsCheck(x){var lim=(x.loc||"Pantry")==="Fridge"?-5:-14;return !x.seen||dleft(x.seen)<lim}
+function needsCheck(x){var lim=isFridge(x.loc)?-5:-14;return !x.seen||dleft(x.seen)<lim}
 function pantryCheckCard(have,dis){var c=el("div","card");var loc=S.pcheck;
   var top=el("div","top");top.appendChild(el("h2",null,"Pantry check"));top.firstChild.style.flex="1";var done=el("button","b","Done");done.onclick=function(){S.pcheck=null;render();window.scrollTo(0,0)};top.appendChild(done);c.appendChild(top);
   c.appendChild(el("div","note","Go shelf by shelf. Tap Still here, Used some or Gone for each thing. Anything you can't find, tap Gone so plans stop counting on it."));
   var sg=el("div","seg");sg.style.marginTop="8px";var left={};var locs=LOCS.slice();have.forEach(function(x){var L=x.loc||"Pantry";if(locs.indexOf(L)<0)locs.push(L)});
-  locs.forEach(function(L){left[L]=have.filter(function(x){return (x.loc||"Pantry")===L&&needsCheck(x)}).length;var b=el("button",L===loc?"on":"",L+" ("+left[L]+")");b.setAttribute("aria-pressed",String(L===loc));b.onclick=function(){S.pcheck=L;render()};sg.appendChild(b)});c.appendChild(sg);
+  locs.forEach(function(L){left[L]=have.filter(function(x){return (x.loc||"Pantry")===L&&needsCheck(x)}).length;var b=el("button",L===loc?"on":"",locName(L)+" ("+left[L]+")");b.setAttribute("aria-pressed",String(L===loc));b.onclick=function(){S.pcheck=L;render()};sg.appendChild(b)});c.appendChild(sg);
   var tot=have.length,todo=Object.keys(left).reduce(function(a,k){return a+left[k]},0);
   var bar=el("div","pbar");var fi=el("i");fi.style.width=Math.round((tot-todo)/Math.max(1,tot)*100)+"%";bar.appendChild(fi);c.appendChild(bar);
   c.appendChild(el("div","note",(tot-todo)+" of "+tot+" checked"+(todo?"":". All done!")));
   var q=have.filter(function(x){return (x.loc||"Pantry")===loc&&needsCheck(x)}).sort(function(a,b){return String(a.name).localeCompare(String(b.name))});
-  if(!q.length)c.appendChild(el("div","empty",loc+" is all checked."));
+  if(!q.length)c.appendChild(el("div","empty",locName(loc)+" is all checked."));
   q.slice(0,25).forEach(function(x){c.appendChild(checkRow(x,dis,"pleft"))});
   if(q.length>25)c.appendChild(el("div","note","Showing 25 of "+q.length+". They'll move up as you go."));
-  if(q.length){var all=el("button","b","Everything else in "+loc+" listed here is still here");all.style.cssText="width:100%;margin-top:10px";all.disabled=dis;all.onclick=function(){write(Promise.all(q.slice(0,25).map(function(x){return putPantry(x,{seen:localIso()})})))};c.appendChild(all)}
+  if(q.length){var all=el("button","b","Everything else in the "+locName(loc).toLowerCase()+" listed here is still here");all.style.cssText="width:100%;margin-top:10px";all.disabled=dis;all.onclick=function(){write(Promise.all(q.slice(0,25).map(function(x){return putPantry(x,{seen:localIso()})})))};c.appendChild(all)}
   return c}
 function leftChooser(x,dis,done){var lots=lotsOf(x),T=totalOf(x),box=el("div","leftpick");
   var sz=sizeOf(x);var un=/([a-z]{3,})\s*$/i.exec(String(sz||""));un=un&&!/^(oz|lb|lbs|ml|ct|count|grams?|ounces?|pounds?)$/i.test(un[1])?un[1].toLowerCase():"";box.appendChild(el("div","note","How much is left?"+(un?" Counted in "+un+"s.":"")));
@@ -1666,7 +1669,7 @@ function askPantry(){
   var p=S.pp;var text=p.text.trim();if((!text&&!p.imgs.length)||!S.sample||p.busy)return;
   p.busy=true;p.err="";p.proposal=null;render();
   var today=new Date().toISOString().slice(0,10);
-  var prompt="You are updating a family's home pantry inventory. Today is "+today+".\n\nCurrent inventory (JSON; each item has lots of containers, n = number of containers, exp = use-by date or empty):\n"+pantryJson()+"\n\n"+(p.imgs.length?"The attached image(s) are photos from the family (a receipt, a shelf, a fridge, or a product label). Read them carefully and only report what you can actually see.\n\n":"")+"The person said: "+(text||"(nothing, just the photo)")+"\n\nReturn ONLY a JSON object: {\"summary\":\"one short sentence\",\"ops\":[...]}. Each op is one of:\n- {\"action\":\"add\",\"id\":\"existing id or null\",\"name\":\"item name\",\"size\":\"size of one container, e.g. 28 oz can\",\"n\":number of containers,\"exp\":\"YYYY-MM-DD or empty\",\"loc\":\"Pantry|Fridge|Freezer\"} (use the existing id when the item is already listed, otherwise null)\n- {\"action\":\"use\",\"id\":\"existing id\",\"n\":containers used}\n- {\"action\":\"used_up\",\"id\":\"existing id\"}\nRules: never invent expiry dates; leave exp empty unless one is printed or stated. Do not repeat items already in the inventory unless the person bought or used some. If the request is just a question or unclear, return ops [] and answer in summary.";
+  var prompt="You are updating a family's home pantry inventory. Today is "+today+".\n\nCurrent inventory (JSON; each item has lots of containers, n = number of containers, exp = use-by date or empty):\n"+pantryJson()+"\n\n"+(p.imgs.length?"The attached image(s) are photos from the family (a receipt, a shelf, a fridge, or a product label). Read them carefully and only report what you can actually see.\n\n":"")+"The person said: "+(text||"(nothing, just the photo)")+"\n\nReturn ONLY a JSON object: {\"summary\":\"one short sentence\",\"ops\":[...]}. Each op is one of:\n- {\"action\":\"add\",\"id\":\"existing id or null\",\"name\":\"item name\",\"size\":\"size of one container, e.g. 28 oz can\",\"n\":number of containers,\"exp\":\"YYYY-MM-DD or empty\",\"loc\":\"Pantry|Fridge|Freezer|Garage fridge|Garage freezer\"} (Fridge and Freezer mean the kitchen ones) (use the existing id when the item is already listed, otherwise null)\n- {\"action\":\"use\",\"id\":\"existing id\",\"n\":containers used}\n- {\"action\":\"used_up\",\"id\":\"existing id\"}\nRules: never invent expiry dates; leave exp empty unless one is printed or stated. Do not repeat items already in the inventory unless the person bought or used some. If the request is just a question or unclear, return ops [] and answer in summary.";
   var opts={cache:false};if(p.imgs.length)opts.images=p.imgs;
   S.sample.json(prompt,opts).then(function(r){
     p.busy=false;var ops=(r&&Array.isArray(r.ops))?r.ops:[];
@@ -1743,7 +1746,7 @@ function renderIdeas(v,dis){
   if(p.ideas){var m=el("div","msg a");m.textContent=p.ideas;c.appendChild(m);if(p.ichk)c.appendChild(el("div","note",p.ichk))}
   v.appendChild(c)}
 
-function pantryEdit(x){return editForm([{k:"name",label:"Name",val:x.name},{k:"size",label:"Size of one container",val:sizeOf(x)},{k:"loc",label:"Where it lives",val:x.loc||"Pantry",opts:LOCS},{k:"note",label:"Note",val:x.note||""}],function(o){write(putPantry(x,{name:o.name.trim()||x.name,size:o.size.trim(),loc:o.loc,note:o.note.trim()}))})}
+function pantryEdit(x){return editForm([{k:"name",label:"Name",val:x.name},{k:"size",label:"Size of one container",val:sizeOf(x)},{k:"loc",label:"Where it lives",val:x.loc||"Pantry",opts:LOCS,optLabel:locName},{k:"note",label:"Note",val:x.note||""}],function(o){write(putPantry(x,{name:o.name.trim()||x.name,size:o.size.trim(),loc:o.loc,note:o.note.trim()}))})}
 function draftOf(x){return S.dl[x.id]}
 function holdAny(){S.hold=Object.keys(S.dl).length>0||!!S.edit}
 function rerenderHeld(){var h=S.hold;S.hold=false;render();S.hold=h}
@@ -1767,7 +1770,7 @@ function renderWalk(v){var q=S.walk.ids.map(function(id){return (S.pantry||[]).f
   if(i>=q.length){var c0=el("div","card");c0.appendChild(el("h2",null,"That's the walk"));c0.appendChild(el("div","note","Photos added this time: "+S.walk.added+". Skipped: "+S.walk.skipped+"."));c0.appendChild(stop);v.appendChild(c0);return}
   var x=q[i],c=el("div","card");c.appendChild(el("div","day","Photo walk · "+(i+1)+" of "+q.length));
   var bar=el("div","bar");var fl=el("i");fl.style.width=(i/q.length*100)+"%";bar.appendChild(fl);c.appendChild(bar);
-  var h=el("h2",null,x.name);h.style.marginTop="10px";c.appendChild(h);c.appendChild(el("div","note",[sizeOf(x),x.loc||"Pantry",countText(x)].filter(Boolean).join(" · ")));
+  var h=el("h2",null,x.name);h.style.marginTop="10px";c.appendChild(h);c.appendChild(el("div","note",[sizeOf(x),locName(x.loc),countText(x)].filter(Boolean).join(" · ")));
   var PH=window.CookExt.photo;var err=S.walk.err;if(err)c.appendChild(el("div","banner",err));
   var fi=el("input");fi.type="file";fi.accept="image/*";fi.setAttribute("capture","environment");fi.style.display="none";
   var cam=el("button","b p","Take a photo");cam.style.cssText="width:100%;padding:16px;margin-top:10px;font-size:17px";cam.disabled=!PH.can()||S.walk.busy;
@@ -1807,7 +1810,7 @@ function renderPantry(v){
   intro.appendChild(sm);v.appendChild(intro)}
   if(S.pcheck&&!searching&&S.canWrite&&S.db){v.appendChild(pantryCheckCard(have,dis));return}
   /* Fridge check: fresh things drift out of date without anyone entering it. Anything in the fridge not confirmed in the last 5 days gets a one-tap Still here / Gone. */
-  var fq=searching?[]:have.filter(function(x){return (x.loc||"")==="Fridge"&&!allExpired(x)&&(!x.seen||dleft(x.seen)<-5)}).sort(function(a,b){return String(a.name).localeCompare(String(b.name))});
+  var fq=searching?[]:have.filter(function(x){return isFridge(x.loc)&&!allExpired(x)&&(!x.seen||dleft(x.seen)<-5)}).sort(function(a,b){return String(a.name).localeCompare(String(b.name))});
   if(fq.length&&S.canWrite&&S.db){var fc=el("div","card");fc.appendChild(el("h2",null,"Fridge check ("+fq.length+")"));
     fc.appendChild(el("div","note","Is each of these still in the fridge and still good? Used some lets you say how much is left. Gone takes it out of the pantry, so the planner and grocery list stop counting on it."));
     fq.forEach(function(x){fc.appendChild(checkRow(x,dis,"fleft"))});
@@ -1822,7 +1825,7 @@ function renderPantry(v){
   LOCS.concat(have.map(function(x){return x.loc}).filter(function(l,i,a){return l&&LOCS.indexOf(l)<0&&a.indexOf(l)===i})).forEach(function(loc){
     var items=have.filter(function(x){return (x.loc||"Pantry")===loc});if(!items.length)return;
     items.sort(function(a,b){var da=soonest(a),db=soonest(b);if(da===null&&db===null)return a.name<b.name?-1:1;if(da===null)return 1;if(db===null)return -1;return da-db});
-    v.appendChild(el("div","grp",loc));var c=el("div","card");
+    v.appendChild(el("div","grp",locName(loc)));var c=el("div","card");
     items.forEach(function(x){
       var dl=soonest(x);var r=el("div","prow");var top=el("div","top");
       var pkey2="pantry:"+x.id;var pimgd=(S.ph||{})[pkey2];
@@ -1853,7 +1856,7 @@ function renderPantry(v){
       var pf=el("input");pf.type="file";pf.accept="image/*";pf.style.display="none";var pbt=el("button","b",pimgd?"Replace photo":"Add photo");pbt.disabled=dis||drafting||!window.CookExt.photo.can();
       pbt.onclick=function(){pf.click()};pf.onchange=function(){var f=pf.files&&pf.files[0];if(!f)return;pbt.disabled=true;pbt.textContent="Saving…";window.CookExt.photo.add(pkey2,f,360).then(function(ok){if(ok!==true)S.err=ok==="full"?"Could not save that photo.":"Could not save that photo.";render()})};
       ctl.appendChild(pf);ctl.appendChild(pbt);
-      var mv=el("select");mv.disabled=dis||drafting;mv.setAttribute("aria-label","Move to");var m0=el("option",null,"Move to…");m0.value="";mv.appendChild(m0);LOCS.forEach(function(L){if(L!==(x.loc||"Pantry")){var o=el("option",null,L);o.value=L;mv.appendChild(o)}});
+      var mv=el("select");mv.disabled=dis||drafting;mv.setAttribute("aria-label","Move to");var m0=el("option",null,"Move to…");m0.value="";mv.appendChild(m0);LOCS.forEach(function(L){if(L!==(x.loc||"Pantry")){var o=el("option",null,locName(L));o.value=L;mv.appendChild(o)}});
       mv.onchange=function(){if(mv.value)write(putPantry(x,{loc:mv.value}))};ctl.appendChild(mv);
       r.appendChild(ctl);
       if(S.part===x.id&&!drafting)r.appendChild(leftChooser(x,dis,function(){S.part=null}));
@@ -1876,7 +1879,7 @@ function renderPantry(v){
     var q=el("input");q.placeholder="Size of one, e.g. 15 oz can";q.value=S.pf.qty;q.oninput=function(){S.pf.qty=q.value};row.appendChild(q);a.appendChild(row);
     var row2=el("div","addrow");
     var nn=el("input");nn.type="number";nn.min="1";nn.step="1";nn.value=S.pf.n||1;nn.title="How many containers";nn.style.flex="0 0 80px";nn.oninput=function(){S.pf.n=nn.value};row2.appendChild(nn);
-    var ls=el("select");LOCS.forEach(function(l){var o=el("option",null,l);o.value=l;if(S.pf.loc===l)o.selected=true;ls.appendChild(o)});ls.onchange=function(){S.pf.loc=ls.value};row2.appendChild(ls);
+    var ls=el("select");LOCS.forEach(function(l){var o=el("option",null,locName(l));o.value=l;if(S.pf.loc===l)o.selected=true;ls.appendChild(o)});ls.onchange=function(){S.pf.loc=ls.value};row2.appendChild(ls);
     var ed=el("input");ed.type="date";ed.value=S.pf.exp;ed.title="Use-by date (optional)";ed.onchange=function(){S.pf.exp=ed.value};row2.appendChild(ed);
     var ab=el("button","b p","Add");ab.disabled=S.busy;
     ab.onclick=function(){var nm=S.pf.name.trim();if(!nm)return;var cnt=Math.max(1,Math.round(Number(S.pf.n)||1));var sz=S.pf.qty.trim();var norm=function(t){return String(t||"").toLowerCase().replace(/\s+/g," ").trim()};var ex=S.pantry.filter(function(x){return norm(x.name)===norm(nm)&&norm(sizeOf(x))===norm(sz)})[0];var lot={n:cnt,exp:S.pf.exp||""};var job;if(ex){job=putPantry(ex,{lots:cleanLots(lotsOf(ex).concat([lot])),state:"have"})}else{job=S.db.collection("pantry").add({name:nm,size:sz,lots:cleanLots([lot]),loc:S.pf.loc,note:"",state:"have",restock:""})}S.pf.name="";S.pf.qty="";S.pf.exp="";S.pf.n=1;write(job)};
