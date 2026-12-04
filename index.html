@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head>
-<meta name="app-v" content="2026-12-02e"><meta charset="utf-8">
+<meta name="app-v" content="2026-12-04a"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#24402F">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -760,7 +760,7 @@ function render(){if(!app)return;var y=window.scrollY;if(S.cur){wakeOn();renderR
 
 function todayIso(){var n=new Date();return n.getFullYear()+"-"+("0"+(n.getMonth()+1)).slice(-2)+"-"+("0"+n.getDate()).slice(-2)}
 function byId(id){return S.recipes.filter(function(r){return r.id===id})[0]||null}
-function pickDefault(){var iso=todayIso(),pick=null;S.recipes.forEach(function(r){if(r.date===iso&&!r.retired)pick=r});
+function pickDefault(){var iso=todayIso(),pick=null;S.recipes.forEach(function(r){if(r.date===iso&&!r.retired&&(!pick||pick.meal==="lunch"))pick=r});
   if(!pick){var best=null;S.recipes.forEach(function(r){if(!r.retired&&r.date&&r.date>=iso&&(!best||r.date<best.date))best=r});pick=best}return pick}
 window.CookTab={
   mount:function(c){var w=document.createElement("div");w.id="ck";c.appendChild(w);app=w;
@@ -770,7 +770,7 @@ window.CookTab={
   setRecipes:function(list){var t=todayIso();S.recipes=list.slice().sort(function(a,b){var ua=(a.date||"")>=t,ub=(b.date||"")>=t;if(ua!==ub)return ua?-1:1;if(ua)return (a.date||"").localeCompare(b.date||"");return (b.date||"").localeCompare(a.date||"")});S.loaded=true;if(S.cur){var f=byId(S.cur.id);if(f)S.cur=f}},
   open:function(id){var r=byId(id);if(r){S.auto=true;open(r);return true}return false},
   expiring:expiring,coverage:coverage,
-  forDate:function(d){var f=null;S.recipes.forEach(function(r){if(r.date===d)f=r});return f},
+  forDate:function(d,kind){var lu=kind==="lunch",f=null;S.recipes.forEach(function(r){if(r.date===d&&(r.meal==="lunch")===lu)f=r});return f},
   has:function(id){return !!byId(id)},
   idInHash:function(){var q="";try{q=location.hash+location.search}catch(e){}var f=null;S.recipes.forEach(function(r){if(q&&q.indexOf(r.id)>=0)f=r});return f?f.id:null},
   pantry:function(id){var r=byId(id);if(r){S.auto=true;S.cur=r;var sv=ls("cook:"+r.id)||{};S.eat=sv.eat||eatDefault();S.fb=newFb(false);S.pu=null;S.mode="pantry";render();window.scrollTo(0,0);return true}return false},
@@ -853,7 +853,7 @@ var MN=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"]
 function shortD(iso){var p=iso.split("-");return MN[+p[1]-1]+" "+(+p[2])}
 function oweList(){if(!S.meals||!S.db||!S.canWrite||!window.CookTab||!window.CookTab.pantry)return [];var t0=localIso(),lo=addDays(t0,-3),late=new Date().getHours()>=20;
   return (S.meals||[]).filter(function(m){return m.kind==="dinner"&&m.status==="approved"&&m.date&&m.date>=lo&&(m.date<t0||(late&&m.date===t0))}).sort(function(a,b){return a.date<b.date?-1:1})
-    .map(function(m){return {m:m,rc:window.CookTab.forDate(m.date)}}).filter(function(o){return o.rc&&o.rc.pantryFor!==o.m.date&&(o.rc.ingredients||[]).length})}
+    .map(function(m){return {m:m,rc:window.CookTab.forDate(m.date,m.kind)}}).filter(function(o){return o.rc&&o.rc.pantryFor!==o.m.date&&(o.rc.ingredients||[]).length})}
 function pmSnoozed(){try{return +(localStorage.getItem("fm:pmSnooze")||0)>Date.now()}catch(e){return !!S.pmLater}}
 function pmSnooze(h){S.pmLater=true;try{localStorage.setItem("fm:pmSnooze",String(Date.now()+h*3600e3))}catch(e){}}
 function renderPantryModal(){var old=document.getElementById("pmodal");if(old)old.remove();
@@ -957,10 +957,10 @@ function madeState(m){if(!m||!m.date||m.kind&&m.kind!=="dinner")return "";var rc
   return m.date<localIso()?"unmarked":""}
 function mealCard(m){
   var c=el("div","card");if(m.date)c.setAttribute("data-mdate",m.date);
-  var mst=m.status==="approved"?madeState(m):"";var tonight=m.date&&m.date===localIso()&&mst!=="made"&&mst!=="skipped"&&m.kind!=="takeout"&&m.kind!=="away";
+  var mst=m.status==="approved"?madeState(m):"";var tonight=m.date&&m.date===localIso()&&mst!=="made"&&mst!=="skipped"&&m.kind!=="takeout"&&m.kind!=="away"&&m.kind!=="lunch";
   if(mst==="made")c.classList.add("made");if(tonight)c.classList.add("tonight");
   if(tonight){var tl=el("div");tl.appendChild(el("span","tlabel",FMLook.t("tonight","Tonight")));tl.style.margin="0 0 4px";c.appendChild(tl)}
-  var d=el("div","day");var dsp=el("span",null,DAYS[m.day]||m.day);if(FMLook.look()==="story"&&S.chap&&S.chap[m.id]){dsp.textContent="";dsp.appendChild(el("span","chap","Chapter "+S.chap[m.id]));dsp.appendChild(document.createTextNode(" · "+(DAYS[m.day]||m.day)))}d.appendChild(dsp);
+  var d=el("div","day");var dsp=el("span",null,(DAYS[m.day]||m.day)+(m.kind==="lunch"?" lunch":""));if(FMLook.look()==="story"&&S.chap&&S.chap[m.id]){dsp.textContent="";dsp.appendChild(el("span","chap","Chapter "+S.chap[m.id]));dsp.appendChild(document.createTextNode(" · "+(DAYS[m.day]||m.day)))}d.appendChild(dsp);
   if(m.date&&m.date===localIso()&&!tonight)d.appendChild(el("span","chip warn","Today"));
   if(mst==="made")d.appendChild(el("span","chip made",FMLook.t("made","Made ✓")));
   else if(mst==="skipped")d.appendChild(el("span","chip","Didn't make it"));
@@ -970,7 +970,7 @@ function mealCard(m){
   else if(m.status==="swap")d.appendChild(el("span","chip warn","Wants a swap"));
   else d.appendChild(el("span","chip","Draft"));
   c.appendChild(d);
-  if(mst==="unmarked"&&S.canWrite&&S.db&&!(S.oweDates||{})[m.date]){var rcm=window.CookTab.forDate(m.date);if(rcm){var mr=el("div","row");mr.style.cssText="align-items:center;gap:6px;margin:2px 0 6px";mr.appendChild(el("span","note","Made it?"));
+  if(mst==="unmarked"&&S.canWrite&&S.db&&!(S.oweDates||{})[m.date]){var rcm=window.CookTab.forDate(m.date,m.kind);if(rcm){var mr=el("div","row");mr.style.cssText="align-items:center;gap:6px;margin:2px 0 6px";mr.appendChild(el("span","note","Made it?"));
     [["made","Yes"],["skipped","Not made"]].forEach(function(o){var on=mst===o[0];var bt=el("button",on?"b p":"b",(on?"✓ ":"")+o[1]);bt.disabled=S.busy||on;
       bt.onclick=function(){write(S.db.doc("recipes/"+rcm.id).update(cookedPatch(rcm,m.date,o[0])))};mr.appendChild(bt)});
     c.appendChild(mr)}}
@@ -980,7 +980,7 @@ function mealCard(m){
   if(facts.length&&m.kind!=="takeout"&&m.kind!=="away")c.appendChild(el("div","facts",facts.join(" · ")));
   else if(m.cost&&m.kind==="takeout")c.appendChild(el("div","facts",m.cost));
   var mt=el("div","meta");
-  var rcv=(window.CookTab&&m.date)?window.CookTab.forDate(m.date):null;
+  var rcv=(window.CookTab&&m.date)?window.CookTab.forDate(m.date,m.kind):null;
   if(rcv&&S.ph&&S.ph[rcv.id]){var mi=document.createElement("img");mi.onerror=function(){var e=this;if(e.parentNode)e.parentNode.removeChild(e)};mi.src=S.ph[rcv.id];mi.alt="";mi.style.cssText="display:block;width:100%;height:150px;object-fit:cover;object-position:"+phPos(rcv.id)+";border-radius:10px;margin:0 0 8px;cursor:zoom-in";mi.alt="Meal photo, tap to see all of it";(function(id){mi.onclick=function(){photoView(id)}})(rcv.id);c.insertBefore(mi,c.firstChild)}
   if(rcv&&rcv.verdict)mt.appendChild(el("span","chip"+(rcv.verdict==="never"?" bad":rcv.verdict==="again"?" ok":" warn"),rcv.verdict==="again"?"Make again":rcv.verdict==="changes"?"Needs changes":"Retired"));
   var exs=(window.CookTab&&window.CookTab.expiring&&m.date&&m.date>=localIso())?window.CookTab.expiring(m.date):[];
@@ -998,14 +998,14 @@ function mealCard(m){
   if(m.decidedBy&&m.status!=="draft")c.appendChild(el("div","status",(mine(m.decidedBy)?"You":who(m.decidedBy))+(m.status==="approved"?" approved this":" asked for a swap")+(m.comment?": “"+m.comment+"”":"")));
   if(S.canWrite&&S.db){
     var r=el("div","row acts");var today0=localIso(),past=m.date&&m.date<today0;
-    var rc=(window.CookTab&&m.date)?window.CookTab.forDate(m.date):null;
+    var rc=(window.CookTab&&m.date)?window.CookTab.forDate(m.date,m.kind):null;
     var cookB=rc?(function(){var b=el("button","b","Cook");b.onclick=function(){setTab("cook");window.CookTab.open(rc.id)};return b})():null;
     var fbB=(rc&&m.date<=today0)?(function(){var b=el("button","b",rc.verdict?"Feedback ✓":"How was it?");b.onclick=function(){setTab("cook");window.CookTab.feedback(rc.id)};return b})():null;
     if(m.status!=="approved"){var ap=el("button","b p","Approve");ap.disabled=S.busy;ap.onclick=function(){setStatus(m,"approved")};r.appendChild(ap);if(cookB)r.appendChild(cookB)}
     else if(past){if(fbB){if(!rc.verdict)fbB.className="b p";r.appendChild(fbB)}if(cookB)r.appendChild(cookB)}
     else{if(cookB){cookB.className="b p";r.appendChild(cookB)}if(fbB&&m.date===today0)r.appendChild(fbB)}
     var qbtn=null;
-    if(m.kind!=="takeout"&&m.kind!=="away"&&m.date&&m.date>=today0&&!m.quickSwap){qbtn=el("button","b","Too tired? Quick meal");qbtn.onclick=function(){S.qs=S.qs===m.id?null:m.id;render()};r.appendChild(qbtn)}
+    if(m.kind!=="takeout"&&m.kind!=="away"&&m.kind!=="lunch"&&m.date&&m.date>=today0&&!m.quickSwap){qbtn=el("button","b","Too tired? Quick meal");qbtn.onclick=function(){S.qs=S.qs===m.id?null:m.id;render()};r.appendChild(qbtn)}
     var mo=el("button","b more",S.mm===m.id?"Less":"More…");mo.setAttribute("aria-expanded",String(S.mm===m.id));mo.onclick=function(){S.mm=S.mm===m.id?null:m.id;render()};r.appendChild(mo);
     c.appendChild(r);
     if(S.mm===m.id){var mr2=el("div","row menu");
@@ -1031,7 +1031,7 @@ function mealCard(m){
 }
 
 var QKEYS=["title","time","veg","note","equip","ahead","aheadDone","baby","cuisine","cost","kind"];
-function quickSwap(m,q){var orig=(window.CookTab&&m.date)?window.CookTab.forDate(m.date):null;var snap={};QKEYS.forEach(function(k){if(m[k]!==undefined)snap[k]=m[k]});
+function quickSwap(m,q){var orig=(window.CookTab&&m.date)?window.CookTab.forDate(m.date,m.kind):null;var snap={};QKEYS.forEach(function(k){if(m[k]!==undefined)snap[k]=m[k]});
   var rid="qk-"+q.id+"-"+m.date;var rec=Object.assign({},q);delete rec.mins;delete rec.id;rec.date=m.date;rec.day=(DAYS[m.day]||"").slice(0,3);rec.order=m.order||0;rec.quick=true;
   var jobs=[S.db.doc("recipes/"+rid).set(rec)];if(orig&&!orig.quick)jobs.push(S.db.doc("recipes/"+orig.id).update({date:"",prevDate:m.date}));
   var patch={title:q.title,time:q.time,veg:!!q.veg,note:"Quick swap: tired night, short meal.",equip:(q.equip||[]).map(function(e){return e.n}),ahead:"",aheadDone:null,baby:q.baby||"",cuisine:"",cost:q.cost||"",skylightStale:true,quickSwap:{rid:rid,origRid:orig&&!orig.quick?orig.id:"",snap:snap,ts:Date.now(),by:S.me||""},status:"approved"};
