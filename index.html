@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head>
-<meta name="app-v" content="2026-12-06b"><meta charset="utf-8">
+<meta name="app-v" content="2026-12-06c"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#24402F">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -841,7 +841,11 @@ function render(){
 
 function isoD(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
 function satOf(iso){var p=String(iso||"").split("-");if(p.length<3)return "";var d=new Date(+p[0],+p[1]-1,+p[2]);d.setDate(d.getDate()-((d.getDay()+1)%7));return isoD(d)}
-function wkOf(m){return m.week||satOf(m.date)||""}
+function rawWk(m){return m.week||satOf(m.date)||""}
+/* Weeks never overlap: a week starts on the day of its first meal and ends the day before the next week starts.
+   A meal dated on or after a later week's first day counts in that later week, so one day is never split across two weeks. */
+function wkOf(m){var k=rawWk(m);if(!k||!m.date)return k;var st={};(S.meals||[]).forEach(function(x){var q=rawWk(x);if(q&&x.date&&(!st[q]||x.date<st[q]))st[q]=x.date});
+  var best=k,bs=st[k]||m.date;Object.keys(st).forEach(function(q){var d=st[q];if(d<=m.date&&(d>bs||d===bs&&q>best)){best=q;bs=d}});return best}
 function weekKeys(){var o={};(S.meals||[]).forEach(function(m){var k=wkOf(m);if(k)o[k]=1});return Object.keys(o).sort()}
 function curWk(){var ks=weekKeys();if(!ks.length)return "";
   /* A plan's last night can fall on the next Saturday (a Sun-Sat plan filed under its Saturday key), so first use the week that tonight's dinner belongs to. */
