@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head>
-<meta name="app-v" content="2026-12-04a"><meta charset="utf-8">
+<meta name="app-v" content="2026-12-06a"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#24402F">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -251,6 +251,7 @@ button.b.p{font-weight:800}
 #ck .ck-baby{background:var(--warnbg)}
 :root[data-theme="dark"] #ck .ck-baby{background:var(--card);border:1px solid var(--hi2)}
 .lookcard .seg{margin-top:6px}
+button.b.madeon{background:var(--okbg);color:var(--ok);border-color:var(--ok)}
 .pbar{height:8px;border-radius:6px;background:var(--line);overflow:hidden;margin:12px 0 4px}.pbar i{display:block;height:100%;background:var(--ok)}
 .leftpick{margin:8px 0 2px;padding:10px 12px;border-radius:14px;background:var(--card2);border:1px solid var(--line)}
 .leftpick .ctl{margin-top:6px}
@@ -951,6 +952,7 @@ function lookCard(){var c=el("div","card lookcard");c.appendChild(el("div","day"
   var hv=FMLook.get("fm:hearth","auto"),sg2=el("div","seg");[["night","Only at night"],["auto","At night and when my phone is in dark mode"],["on","Always"],["off","Never"]].forEach(function(o){var b=el("button",hv===o[0]?"on":"",o[1]);b.setAttribute("aria-pressed",String(hv===o[0]));b.onclick=function(){FMLook.set("fm:hearth",o[0]);render()};sg2.appendChild(b)});c.appendChild(sg2);
   c.appendChild(el("div","note","Night is 8 PM to 6 AM."));return c}
 function cookedPatch(rc,date,how){var c=Object.assign({},(rc&&rc.cooked)||{});c[date]=how;return {pantryFor:date,cooked:c}}
+function uncookPatch(rc,date){var c=Object.assign({},(rc&&rc.cooked)||{});delete c[date];var o={cooked:c};if(rc&&rc.pantryFor===date)o.pantryFor="";return o}
 function madeState(m){if(!m||!m.date||m.kind&&m.kind!=="dinner")return "";var rc=window.CookTab&&window.CookTab.forDate?window.CookTab.forDate(m.date):null;if(!rc)return "";
   var c=rc.cooked&&rc.cooked[m.date];if(c)return c;if(rc.pantryFor===m.date)return "made";
   if((S.fbs||[]).some(function(f){return f.rid===rc.id&&f.ts&&(function(n){return n.getFullYear()+"-"+("0"+(n.getMonth()+1)).slice(-2)+"-"+("0"+n.getDate()).slice(-2)})(new Date(f.ts))===m.date}))return "made";
@@ -1004,8 +1006,10 @@ function mealCard(m){
     if(m.status!=="approved"){var ap=el("button","b p","Approve");ap.disabled=S.busy;ap.onclick=function(){setStatus(m,"approved")};r.appendChild(ap);if(cookB)r.appendChild(cookB)}
     else if(past){if(fbB){if(!rc.verdict)fbB.className="b p";r.appendChild(fbB)}if(cookB)r.appendChild(cookB)}
     else{if(cookB){cookB.className="b p";r.appendChild(cookB)}if(fbB&&m.date===today0)r.appendChild(fbB)}
+    if(rc&&(!m.kind||m.kind==="dinner")&&m.status==="approved"&&mst!=="unmarked"){var mb=el("button","b"+(mst==="made"?" madeon":""),mst==="made"?"✓ Made":"Made it");mb.disabled=S.busy;mb.setAttribute("aria-pressed",String(mst==="made"));
+      mb.title=mst==="made"?"Tap to undo":"Mark this dinner as made";mb.onclick=function(){write(S.db.doc("recipes/"+rc.id).update(mst==="made"?uncookPatch(rc,m.date):cookedPatch(rc,m.date,"made")))};r.appendChild(mb)}
     var qbtn=null;
-    if(m.kind!=="takeout"&&m.kind!=="away"&&m.kind!=="lunch"&&m.date&&m.date>=today0&&!m.quickSwap){qbtn=el("button","b","Too tired? Quick meal");qbtn.onclick=function(){S.qs=S.qs===m.id?null:m.id;render()};r.appendChild(qbtn)}
+    if(m.kind!=="takeout"&&m.kind!=="away"&&m.kind!=="lunch"&&mst!=="made"&&m.date&&m.date>=today0&&!m.quickSwap){qbtn=el("button","b","Too tired? Quick meal");qbtn.onclick=function(){S.qs=S.qs===m.id?null:m.id;render()};r.appendChild(qbtn)}
     var mo=el("button","b more",S.mm===m.id?"Less":"More…");mo.setAttribute("aria-expanded",String(S.mm===m.id));mo.onclick=function(){S.mm=S.mm===m.id?null:m.id;render()};r.appendChild(mo);
     c.appendChild(r);
     if(S.mm===m.id){var mr2=el("div","row menu");
