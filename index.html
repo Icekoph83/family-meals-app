@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head>
-<meta name="app-v" content="2026-12-06a"><meta charset="utf-8">
+<meta name="app-v" content="2026-12-06b"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#24402F">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -924,7 +924,10 @@ function renderWeek(v){
   if(!searching){var xtra=el("div");xtra.style.marginTop="18px";
   if(!searching&&S.wk===cur){var grp={};(S.recipes||[]).forEach(function(r){if(r.group&&!r.retired)(grp[r.group]=grp[r.group]||[]).push(r)});
     Object.keys(grp).sort().forEach(function(g){var gc=el("div","card");gc.appendChild(el("div","day",g));gc.appendChild(el("div","note","Bake a batch on the weekend, reheat each morning."));
-      var row=el("div","row");row.style.marginTop="8px";grp[g].forEach(function(r){var b=el("button","b",r.title.replace(/\s*\((?:[^)]*breakfast)\)\s*$/i,""));b.onclick=function(){setTab("cook");if(window.CookTab&&window.CookTab.open)window.CookTab.open(r.id)};row.appendChild(b)});gc.appendChild(row);xtra.appendChild(gc)})}
+      grp[g].forEach(function(r){var row=el("div","row");row.style.cssText="margin-top:8px;align-items:center";var b=el("button","b",r.title.replace(/\s*\((?:[^)]*breakfast)\)\s*$/i,""));b.style.flex="1";b.onclick=function(){setTab("cook");if(window.CookTab&&window.CookTab.open)window.CookTab.open(r.id)};row.appendChild(b);
+        if(S.canWrite&&S.db){var wk=S.wk,on=!!(r.cooked&&r.cooked[wk]==="made");var mk=el("button","b"+(on?" madeon":""),on?"✓ Made":"Made it");mk.setAttribute("aria-pressed",String(on));mk.title=on?"Tap to undo":"Mark this batch as made this week";mk.disabled=S.busy;
+          mk.onclick=function(){var c2=Object.assign({},r.cooked||{});if(on)delete c2[wk];else c2[wk]="made";write(S.db.doc("recipes/"+r.id).update({cooked:c2}))};row.appendChild(mk)}
+        gc.appendChild(row)});xtra.appendChild(gc)})}
     weekEquip(xtra,list);
     if(xtra.firstChild){xtra.insertBefore(el("div","grp","Also this week"),xtra.firstChild);v.appendChild(xtra)}}
   if(S.jump){S.jump=0;setTimeout(function(){var t=localIso(),c=null,cs=document.querySelectorAll("[data-mdate]");for(var q=0;q<cs.length;q++){if(cs[q].getAttribute("data-mdate")>=t){c=cs[q];break}}
@@ -953,7 +956,7 @@ function lookCard(){var c=el("div","card lookcard");c.appendChild(el("div","day"
   c.appendChild(el("div","note","Night is 8 PM to 6 AM."));return c}
 function cookedPatch(rc,date,how){var c=Object.assign({},(rc&&rc.cooked)||{});c[date]=how;return {pantryFor:date,cooked:c}}
 function uncookPatch(rc,date){var c=Object.assign({},(rc&&rc.cooked)||{});delete c[date];var o={cooked:c};if(rc&&rc.pantryFor===date)o.pantryFor="";return o}
-function madeState(m){if(!m||!m.date||m.kind&&m.kind!=="dinner")return "";var rc=window.CookTab&&window.CookTab.forDate?window.CookTab.forDate(m.date):null;if(!rc)return "";
+function madeState(m){if(!m||!m.date||m.kind&&m.kind!=="dinner"&&m.kind!=="lunch")return "";var rc=window.CookTab&&window.CookTab.forDate?window.CookTab.forDate(m.date,m.kind):null;if(!rc)return "";
   var c=rc.cooked&&rc.cooked[m.date];if(c)return c;if(rc.pantryFor===m.date)return "made";
   if((S.fbs||[]).some(function(f){return f.rid===rc.id&&f.ts&&(function(n){return n.getFullYear()+"-"+("0"+(n.getMonth()+1)).slice(-2)+"-"+("0"+n.getDate()).slice(-2)})(new Date(f.ts))===m.date}))return "made";
   return m.date<localIso()?"unmarked":""}
@@ -1006,7 +1009,7 @@ function mealCard(m){
     if(m.status!=="approved"){var ap=el("button","b p","Approve");ap.disabled=S.busy;ap.onclick=function(){setStatus(m,"approved")};r.appendChild(ap);if(cookB)r.appendChild(cookB)}
     else if(past){if(fbB){if(!rc.verdict)fbB.className="b p";r.appendChild(fbB)}if(cookB)r.appendChild(cookB)}
     else{if(cookB){cookB.className="b p";r.appendChild(cookB)}if(fbB&&m.date===today0)r.appendChild(fbB)}
-    if(rc&&(!m.kind||m.kind==="dinner")&&m.status==="approved"&&mst!=="unmarked"){var mb=el("button","b"+(mst==="made"?" madeon":""),mst==="made"?"✓ Made":"Made it");mb.disabled=S.busy;mb.setAttribute("aria-pressed",String(mst==="made"));
+    if(rc&&(!m.kind||m.kind==="dinner"||m.kind==="lunch")&&m.status==="approved"&&mst!=="unmarked"){var mb=el("button","b"+(mst==="made"?" madeon":""),mst==="made"?"✓ Made":"Made it");mb.disabled=S.busy;mb.setAttribute("aria-pressed",String(mst==="made"));
       mb.title=mst==="made"?"Tap to undo":"Mark this dinner as made";mb.onclick=function(){write(S.db.doc("recipes/"+rc.id).update(mst==="made"?uncookPatch(rc,m.date):cookedPatch(rc,m.date,"made")))};r.appendChild(mb)}
     var qbtn=null;
     if(m.kind!=="takeout"&&m.kind!=="away"&&m.kind!=="lunch"&&mst!=="made"&&m.date&&m.date>=today0&&!m.quickSwap){qbtn=el("button","b","Too tired? Quick meal");qbtn.onclick=function(){S.qs=S.qs===m.id?null:m.id;render()};r.appendChild(qbtn)}
