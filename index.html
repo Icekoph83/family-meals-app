@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head>
-<meta name="app-v" content="2026-12-06c"><meta charset="utf-8">
+<meta name="app-v" content="2026-12-09a"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#24402F">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -927,7 +927,7 @@ function renderWeek(v){
   /* Supporting info goes after the dinners, folded so the week reads first */
   if(!searching){var xtra=el("div");xtra.style.marginTop="18px";
   if(!searching&&S.wk===cur){var grp={};(S.recipes||[]).forEach(function(r){if(r.group&&!r.retired)(grp[r.group]=grp[r.group]||[]).push(r)});
-    Object.keys(grp).sort().forEach(function(g){var gc=el("div","card");gc.appendChild(el("div","day",g));gc.appendChild(el("div","note","Bake a batch on the weekend, reheat each morning."));
+    Object.keys(grp).sort().forEach(function(g){var gc=el("div","card");gc.appendChild(el("div","day",g));gc.appendChild(el("div","note",grp[g][0].groupNote||"Bake a batch on the weekend, reheat each morning."));
       grp[g].forEach(function(r){var row=el("div","row");row.style.cssText="margin-top:8px;align-items:center";var b=el("button","b",r.title.replace(/\s*\((?:[^)]*breakfast)\)\s*$/i,""));b.style.flex="1";b.onclick=function(){setTab("cook");if(window.CookTab&&window.CookTab.open)window.CookTab.open(r.id)};row.appendChild(b);
         if(S.canWrite&&S.db){var wk=S.wk,on=!!(r.cooked&&r.cooked[wk]==="made");var mk=el("button","b"+(on?" madeon":""),on?"✓ Made":"Made it");mk.setAttribute("aria-pressed",String(on));mk.title=on?"Tap to undo":"Mark this batch as made this week";mk.disabled=S.busy;
           mk.onclick=function(){var c2=Object.assign({},r.cooked||{});if(on)delete c2[wk];else c2[wk]="made";write(S.db.doc("recipes/"+r.id).update({cooked:c2}))};row.appendChild(mk)}
