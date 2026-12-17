@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head>
-<meta name="app-v" content="2026-12-09a"><meta charset="utf-8">
+<meta name="app-v" content="2026-12-17a"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#24402F">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -606,11 +606,66 @@ function renderList(){
     if(r.verdict||r.vp)b.appendChild(el("div","mut",vpLine(r)));
     b.onclick=function(){open(r)};app.appendChild(b)};
   Object.keys(groups).sort().forEach(function(g){var gc=el("div","card");gc.appendChild(el("h2",null,g));groups[g].forEach(function(r){var b=el("button",null,r.title.replace(/\s*\((?:[^)]*breakfast)\)\s*$/i,""));b.style.cssText="display:block;width:100%;text-align:left;margin:6px 0";b.onclick=function(){open(r)};gc.appendChild(b)});app.appendChild(gc)});
+  app.appendChild(importCard());
+  app.appendChild(canMakeCard(live));
   live.forEach(card);
   if(gone.length){var ar=el("div","card");ar.appendChild(el("h2",null,"Archived ("+gone.length+")"));ar.appendChild(el("div","mut","Marked don't make again. Not suggested when planning."));
     gone.forEach(function(r){var row=el("div","eq");var l=el("div");l.appendChild(el("b",null,r.title));row.appendChild(l);
       var F=fbx();if(F&&F.can()){var rb=el("button",null,"Restore");rb.onclick=function(){F.restore(r).then(function(){S.toast="Restored: "+r.title;render()})};row.appendChild(rb)}ar.appendChild(row)});
     app.appendChild(ar)}}
+
+/* ---- Import a recipe from a link (or pasted text), rewritten for the family by Claude ---- */
+var IMP_ERR={not_configured:"Recipe import isn't switched on yet: the Claude API key still needs to go into Supabase (one-time setup).",
+  bad_key:"The Claude API key in Supabase was refused. Check it in the Claude Console, then paste a fresh one into Supabase.",
+  not_allowed:"Import needs the GitHub access key sign-in on this device.",
+  bad_url:"That doesn't look like a web link. Copy the address from the recipe page and try again.",
+  page_blocked:"That site blocked the import. Open the recipe, copy the ingredients and steps, and use \"Paste the recipe text\" instead.",
+  page_unreachable:"Couldn't open that page. Check the link, or paste the recipe text instead.",
+  no_recipe_found:"Couldn't find a recipe on that page. Paste the recipe text instead.",
+  too_short:"That's too short to be a recipe. Paste the ingredients and the steps.",
+  busy:"Claude is busy right now. Try again in a minute.",
+  claude_failed:"Claude couldn't finish this one. Try again, or paste the recipe text instead."};
+function importCard(){var I=window.FMImport,st=S.imp=S.imp||{mode:"url",url:"",text:"",notes:""};
+  var c=el("div","card");c.appendChild(el("h2",null,"Add a recipe"));
+  if(!I||!I.ok()){c.appendChild(el("div","mut","Import from a link works when this device is signed in with the GitHub access key."));return c}
+  if(st.rec){var r=st.rec;c.appendChild(el("div","mut","Here's how it came out. Nothing is saved yet."));
+    var b=el("div","card");b.appendChild(el("h2",null,r.title));b.appendChild(el("div","mut",[r.time,r.servings,r.cost].filter(Boolean).join(" · ")));
+    if(r.intro)b.appendChild(el("p",null,r.intro));
+    if(r.changes&&r.changes.length){b.appendChild(el("b",null,"What changed for your family"));var ul=el("ul");r.changes.forEach(function(x){ul.appendChild(el("li",null,x))});b.appendChild(ul)}
+    if(r.baby){b.appendChild(el("b",null,"Lenora"));b.appendChild(el("p",null,r.baby))}
+    b.appendChild(el("div","mut",(r.ingredients||[]).length+" ingredients · "+(r.steps||[]).length+" steps"+(r.source?" · "+r.source.replace(/\s+https?:\/\/\S+$/,""):"")));
+    c.appendChild(b);
+    var row=el("div","row");var sv=el("button","pri",st.saving?"Saving…":"Save to recipes");sv.disabled=!!st.saving;
+    sv.onclick=function(){st.saving=true;render();I.save(r).then(function(id){S.imp={mode:"url",url:"",text:"",notes:""};S.toast="Saved \u201c"+r.title+"\u201d to your recipes. Ask for it when planning a week, or swap it into a night.";render()}).catch(function(){st.saving=false;st.err="Couldn't save it. Try again.";render()})};
+    var ds=el("button",null,"Discard");ds.onclick=function(){st.rec=null;render()};row.appendChild(sv);row.appendChild(ds);c.appendChild(row);
+    if(st.err)c.appendChild(el("div","warnbox",st.err));return c}
+  var tabs=el("div","row");[["url","From a link"],["text","Paste the recipe text"]].forEach(function(x){var t=el("button",st.mode===x[0]?"pri":null,x[1]);t.onclick=function(){st.mode=x[0];st.err="";render()};tabs.appendChild(t)});c.appendChild(tabs);
+  var inp;if(st.mode==="url"){inp=document.createElement("input");inp.type="url";inp.placeholder="https://… recipe page";inp.value=st.url;inp.oninput=function(){st.url=inp.value}}
+  else{inp=document.createElement("textarea");inp.rows=6;inp.placeholder="Paste the ingredients and steps";inp.value=st.text;inp.oninput=function(){st.text=inp.value}}
+  inp.style.cssText="width:100%;box-sizing:border-box;margin:8px 0;padding:10px;font:inherit;border:1px solid var(--line);border-radius:10px;background:var(--card2,var(--card));color:inherit";c.appendChild(inp);
+  var nt=document.createElement("input");nt.placeholder="Anything to change? (optional, e.g. make it in the Instant Pot)";nt.value=st.notes;nt.oninput=function(){st.notes=nt.value};nt.style.cssText=inp.style.cssText;c.appendChild(nt);
+  var go=el("button","pri",st.busy?"Reading and adapting it…":"Import");go.disabled=!!st.busy;
+  go.onclick=function(){var body=st.mode==="url"?{url:st.url.trim()}:{text:st.text};if(!(body.url||body.text&&body.text.trim())){st.err=st.mode==="url"?"Paste a link first.":"Paste the recipe first.";render();return}
+    body.notes=st.notes;st.busy=true;st.err="";render();
+    I.run(body).then(function(j){st.busy=false;if(j&&j.ok&&j.recipe){st.rec=j.recipe}else{st.err=IMP_ERR[j&&j.error]||(j&&j._s===0?"Couldn't reach the import service. Check the connection and try again.":"Something went wrong ("+((j&&j.error)||(j&&j._s))+").")}render()})};
+  c.appendChild(go);
+  if(st.busy)c.appendChild(el("div","mut","Claude is adapting it for Lenora, your no-go foods and your kitchen. This takes about a minute; you can stay on this screen."));
+  if(st.err)c.appendChild(el("div","warnbox",st.err));
+  return c}
+/* ---- What can we make with what's in the house: saved recipes ranked by how much is on hand ---- */
+function canMakeCard(live){var c=el("div","card");c.appendChild(el("h2",null,"What can we make?"));
+  var src=window.FMImport&&window.FMImport.sources?window.FMImport.sources():null;
+  if(!src){c.appendChild(el("div","mut","Needs the pantry to be loaded."));return c}
+  if(!S.wcm){var b=el("button","pri","Check our recipes against the pantry");b.onclick=function(){S.wcm=true;render()};c.appendChild(b);
+    c.appendChild(el("div","mut","Ranks your saved recipes by how much is already in the pantry, fridge and freezer (plus groceries bought for meals not cooked yet)."));return c}
+  var seen={},rows=[];live.forEach(function(r){var k=String(r.title||"").toLowerCase();if(!k||seen[k]||!(r.ingredients||[]).length)return;seen[k]=1;var cv=coverage(r,src);rows.push({r:r,cv:cv,n:cv.have.length+cv.miss.length})});
+  rows.sort(function(a,b){return a.cv.miss.length-b.cv.miss.length||b.cv.have.length-a.cv.have.length});
+  rows.slice(0,10).forEach(function(x){var bt=el("button",null);bt.style.cssText="display:block;width:100%;text-align:left;margin:6px 0";
+    bt.appendChild(el("b",null,x.r.title));
+    bt.appendChild(el("div","mut",x.cv.miss.length?"Missing "+x.cv.miss.length+": "+x.cv.miss.slice(0,4).join(", ")+(x.cv.miss.length>4?"…":""):"Have everything"));
+    bt.onclick=function(){open(x.r)};c.appendChild(bt)});
+  var h=el("button",null,"Hide");h.onclick=function(){S.wcm=false;render()};c.appendChild(h);
+  return c}
 
 /* Prep items get a timer when they set one (timer, seconds) or say how long something cooks ("pressure cook 10 minutes"). */
 function prepSecs(t){if(t.timer)return +t.timer;var m=/\b(cook|pressure|simmer|boil|bake|roast|soak|marinate|rest|release|microwave|toast|press|drain|thaw|chill|steep|sear|brown|saute|sauté|fry)\w*\b[^.]*?\b(\d+)(?:\s*(?:to|-)\s*(\d+))?\s*(minutes?|mins?|hours?)\b/i.exec(String(t.text||""));
@@ -1912,6 +1967,17 @@ function shopText(items,mode){
 /* Live Skylight sync (Jake's household): a Supabase function adds, renames, checks off and removes grocery
    items on the Skylight list right away. Anything it can't send stays unsent for the scheduled sync. */
 var SKY_FN="https://llxfgkxooclkqaazjqbg.supabase.co/functions/v1/skylight";
+var IMP_FN="https://llxfgkxooclkqaazjqbg.supabase.co/functions/v1/recipe-import";
+/* Recipe import (Supabase function -> Claude API). Only for the GitHub-key sign-in, since the function checks that key. */
+window.FMImport={
+  ok:function(){return window.FM_BACKEND==="gh"&&!!phTok()&&!!S.db&&S.canWrite!==false},
+  run:function(body){return fetch(IMP_FN,{method:"POST",headers:{"content-type":"application/json","x-gh-token":phTok()},body:JSON.stringify(body)})
+    .then(function(r){return r.json().catch(function(){return {}}).then(function(j){j._s=r.status;return j})}).catch(function(){return {_s:0}})},
+  save:function(rec){var slug=String(rec.title||"recipe").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,40);
+    var id="imp-"+slug+"-"+Date.now().toString(36).slice(-4);var r=Object.assign({},rec,{date:"",order:0});
+    return S.db.doc("recipes/"+id).set(r).then(function(){return id})},
+  sources:function(){return onHandSources()}
+};
 function skyLive(){return window.FM_BACKEND==="gh"&&!!phTok()&&!S.skyOff}
 function skyCall(body){return fetch(SKY_FN,{method:"POST",headers:{"content-type":"application/json","x-gh-token":phTok()},body:JSON.stringify(body)})
   .then(function(r){return r.json().catch(function(){return {}}).then(function(j){j._s=r.status;
