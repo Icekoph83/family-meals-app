@@ -8,5 +8,5 @@ secrets/
 .DS_Store
 
 # test tooling
-node_modules/
+node_modules
 test-results/
