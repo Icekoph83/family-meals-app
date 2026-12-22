@@ -13,7 +13,7 @@
 // skylight and recipe-import functions.
 
 import postgres from "npm:postgres@3.4.5";
-import { rank } from "./rank.ts";
+import { rank, aliasTerm } from "./rank.ts";
 
 const API = "https://api.kroger.com/v1";
 const SELF = "https://llxfgkxooclkqaazjqbg.supabase.co/functions/v1/kroger";
@@ -181,8 +181,13 @@ Deno.serve(async (req) => {
           if (term.length < 3) { results[term] = []; continue; }
           try {
             // Ask for more than we show, then re-rank: Kroger's order can put e.g. baby-food pouches first for "baby spinach".
-            const d = await kroger("GET", `/products?filter.term=${encodeURIComponent(term)}&filter.locationId=${row.location_id}&filter.limit=15`, tok);
-            results[term] = rank(term, (d?.data || []).map(product).filter((p: any) => p.upc)).slice(0, 6);
+            const find = async (q: string) => ((await kroger("GET", `/products?filter.term=${encodeURIComponent(q)}&filter.locationId=${row.location_id}&filter.limit=15`, tok))?.data || []).map(product);
+            // Also search the name stores use ("green onions" for "scallions"), then merge.
+            const alt = aliasTerm(term);
+            const all = [...(await find(term)), ...(alt ? await find(alt).catch(() => []) : [])];
+            const seen = new Set<string>();
+            const uniq = all.filter((p: any) => p.upc && !seen.has(p.upc) && (seen.add(p.upc), true));
+            results[term] = rank(term, uniq).slice(0, 6);
           } catch (e) { if ((e as KrogerError).status === 429) throw e; results[term] = []; }
         }
         return json(req, 200, { ok: true, results });

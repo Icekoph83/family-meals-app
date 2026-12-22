@@ -1,7 +1,7 @@
 // Unit tests for re-ranking Harris Teeter search results (supabase/functions/kroger/rank.ts).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { rank, offAisle, words } from "../supabase/functions/kroger/rank.ts";
+import { rank, offAisle, words, aliasTerm } from "../supabase/functions/kroger/rank.ts";
 
 const p = (upc, name, categories = [], brand = "") => ({ upc, name, categories, brand });
 const order = (line, list) => rank(line, list).map((x) => x.upc);
@@ -43,4 +43,25 @@ test("if everything is off-aisle, nothing is hidden", () => {
 
 test("words ignores sizes, plurals and filler", () => {
   assert.deepEqual(words("2 cans (15 oz each) black beans, no salt added"), ["black", "bean"]);
+});
+
+test("scallions are green onions, not green-onion ramen", () => {
+  const list = [
+    p("r1", "Maruchan Ramen Noodle Soup Green Onion Flavor", ["Pasta, Sauces, Grain"]),
+    p("r2", "Nissin Cup Noodles Green Onion", ["Pasta, Sauces, Grain"]),
+    p("g", "Green Onions", ["Produce"]),
+    p("d", "Litehouse Freeze Dried Green Onions", ["Produce", "Spices"]),
+  ];
+  assert.deepEqual(order("scallions", list).slice(0, 1), ["g"]);
+  assert.equal(aliasTerm("scallions"), "green onions");
+});
+
+test("fresh produce lines prefer the Produce section", () => {
+  const list = [p("j", "Mrs. Renfro's Lime Salsa", ["Condiments"]), p("l", "Limes", ["Produce"])];
+  assert.deepEqual(order("limes", list), ["l", "j"]);
+});
+
+test("chickpeas match garbanzo beans", () => {
+  const list = [p("h", "Hummus Original"), p("g", "Goya Garbanzo Beans")];
+  assert.equal(order("chickpeas, no salt added", list)[0], "g");
 });
