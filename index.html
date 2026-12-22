@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head>
-<meta name="app-v" content="2026-12-22n"><meta charset="utf-8">
+<meta name="app-v" content="2026-12-22o"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#24402F">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2015,6 +2015,15 @@ function krErr(j){return KR_ERR[j&&j.error]||(j&&j._s===0?"Couldn't reach the ap
 function krKey(x){return String(x.name||x.buy||"").toLowerCase().replace(/\s+/g," ").trim()}
 /* How many packages to put in the cart: the leading count of a "2 cans (15 oz each) ..." line; weights and loose amounts count as 1. */
 function krQty(x){var m=/^\s*(\d+)\s+(?!(lb|lbs|pounds?|oz|ounces?|g|kg|cups?|tbsp|tsp|quarts?|pints?|gallons?)\b)/i.exec(String(x.buy||""));return m?Math.max(1,Math.min(24,+m[1])):1}
+/* "1 can (28 oz) + 1 can (10 oz) green chile enchilada sauce" is two different products: one review row each. */
+function krOz(s){var m=/(\d+(?:\.\d+)?)\s*(fl\.?\s*oz|oz|ounces?|lb|lbs|pounds?)\b/i.exec(String(s||""));if(!m)return 0;var v=+m[1];return /^l|^p/i.test(m[2])?v*16:v}
+function krParts(x){var buy=String(x.buy||x.name||""),ps=buy.split(/\s+\+\s+/);
+  if(ps.length<2)return [{label:buy,qty:krQty(x),oz:krOz(buy)}];
+  return ps.map(function(p){var lab=p.trim();if(!/[a-z]{3,}\s*$/i.test(lab.replace(/\(.*?\)/g,"").replace(/^\s*\d+\s+\w+/,"")))lab+=" "+(x.name||"");return {label:lab,qty:krQty({buy:p}),oz:krOz(p)}})}
+/* Default to the best-ranked choice whose size is within about 10% of what the line asks for (15 oz ≈ 15.5 oz);
+   if none is, the closest size within 25%; otherwise the best match. */
+function krBySize(opts,oz){if(!oz)return 0;var near=-1,best=-1,bd=1e9;opts.forEach(function(p,k){var o=krOz(p.size);if(!o)return;var d=Math.abs(o-oz)/oz;if(d<=0.1&&near<0)near=k;if(d<bd){bd=d;best=k}});
+  return near>=0?near:bd<=0.25?best:0}
 function krMoney(p){var v=p&&(p.promo||p.price);return typeof v==="number"?"$"+v.toFixed(2):""}
 (function(){try{var m=/[?&]kroger=(\w+)/.exec(location.search);if(!m)return;
   S.ht={msg:{connected:"Harris Teeter is connected.",declined:"Harris Teeter sign-in was cancelled.",expired:"That sign-in took too long. Tap Connect Harris Teeter again.",failed:"Harris Teeter sign-in didn't finish. Try again."}[m[1]]||""};
@@ -2043,15 +2052,16 @@ function htCard(buy,cw,unchecked){if(window.FM_BACKEND!=="gh"||!phTok()||!S.db)r
   /* "checked" means the pantry check said to buy it; anything already bought has left `buy` (have:true). */
   var lines=buy.filter(function(x){return x.kind!=="check"&&!x.bought});
   if(!H.review){var fill=el("button","b p",H.busy?"Matching your list to Harris Teeter…":unchecked?"Fill my Harris Teeter cart (finish the pantry check: "+unchecked+" left)":"Fill my Harris Teeter cart ("+lines.length+" item"+(lines.length===1?"":"s")+")");fill.disabled=!!H.busy||!lines.length||unchecked>0;
-    fill.onclick=function(){H.busy=true;H.err="";H.msg="";render();var map=H.map||{};var need=[];lines.forEach(function(x){var k=krKey(x);if(!map[k]&&need.indexOf(x.name||x.buy)<0)need.push(x.name||x.buy)});
+    fill.onclick=function(){H.busy=true;H.err="";H.msg="";render();var map=H.map||{};var need=[];lines.forEach(function(x){var ps=krParts(x),many=ps.length>1;var miss=ps.some(function(pt){return !map[krKey(x)+(many&&pt.oz?"|"+pt.oz+"oz":"")]});if(miss&&need.indexOf(x.name||x.buy)<0)need.push(x.name||x.buy)});
       (need.length?krCall({action:"search",terms:need}):Promise.resolve({ok:true,results:{}})).then(function(j){H.busy=false;if(!j.ok){H.err=krErr(j);render();return}
-        H.review=lines.map(function(x){var k=krKey(x),saved=map[k];var opts=saved?[saved]:((j.results||{})[String(x.name||x.buy).split(/\s+/).slice(0,8).join(" ")]||[]);
-          return {x:x,opts:opts,pick:0,qty:krQty(x),on:opts.length>0,saved:!!saved}});render()})};
+        H.review=[];lines.forEach(function(x){var parts=krParts(x),many=parts.length>1;var found=(j.results||{})[String(x.name||x.buy).split(/\s+/).slice(0,8).join(" ")]||[];
+          parts.forEach(function(pt){var k=krKey(x)+(many&&pt.oz?"|"+pt.oz+"oz":""),saved=map[k];var opts=saved?[saved]:found;
+            H.review.push({x:x,key:k,label:many?pt.label:"",opts:opts,pick:saved?0:krBySize(opts,pt.oz),qty:pt.qty,on:opts.length>0,saved:!!saved})})});render()})};
     c.appendChild(fill);c.appendChild(el("div","note","You'll see each match before anything goes in the cart. The app never checks out."));msg();return c}
   var R=H.review;c.appendChild(el("div","note","Check each match, then add them. Untick anything you'd rather pick yourself."));
   R.forEach(function(it,i){var w=el("div");w.style.cssText="border-top:1px solid var(--line);padding:8px 0;display:flex;gap:8px;align-items:flex-start";
     var cbx=document.createElement("input");cbx.type="checkbox";cbx.checked=it.on;cbx.disabled=!it.opts.length;cbx.setAttribute("aria-label","Add "+(it.x.name||it.x.buy));cbx.onchange=function(){it.on=cbx.checked;render()};cbx.style.cssText="margin-top:4px;width:22px;height:22px;min-width:0;flex:none;padding:0";w.appendChild(cbx);
-    var body=el("div");body.style.cssText="flex:1;min-width:0";body.appendChild(el("div",null,it.x.buy||it.x.name));
+    var body=el("div");body.style.cssText="flex:1;min-width:0";body.appendChild(el("div",null,it.label||it.x.buy||it.x.name));
     if(!it.opts.length){body.appendChild(el("div","note","No match at Harris Teeter. Add this one yourself."))}
     else{/* One card per choice, with Harris Teeter's photo; tap to pick. */
       var strip=el("div","krstrip");strip.setAttribute("role","group");strip.setAttribute("aria-label","Harris Teeter choices for "+(it.x.name||it.x.buy));
@@ -2070,7 +2080,7 @@ function htCard(buy,cw,unchecked){if(window.FM_BACKEND!=="gh"||!phTok()||!S.db)r
   var mr=el("div","row");H.modality=H.modality||"PICKUP";[["PICKUP","Pickup"],["DELIVERY","Delivery"]].forEach(function(m){var b=el("button","b sm"+(H.modality===m[0]?" p":""),m[1]);b.onclick=function(){H.modality=m[0];render()};mr.appendChild(b)});c.appendChild(mr);
   var add=el("button","b p",H.busy?"Adding…":"Add "+on.length+" item"+(on.length===1?"":"s")+" to my Harris Teeter cart");add.disabled=!!H.busy||!on.length;add.style.marginTop="8px";
   add.onclick=function(){H.busy=true;H.err="";render();krCall({action:"add",modality:H.modality,items:on.map(function(it){return {upc:it.opts[it.pick].upc,quantity:it.qty}})}).then(function(j){H.busy=false;
-    if(j.ok){var map=Object.assign({},H.map||{});on.forEach(function(it){var p=it.opts[it.pick];map[krKey(it.x)]={upc:p.upc,name:p.name,size:p.size,price:p.price,promo:p.promo,image:p.image||null}});H.map=map;
+    if(j.ok){var map=Object.assign({},H.map||{});on.forEach(function(it){var p=it.opts[it.pick];map[it.key||krKey(it.x)]={upc:p.upc,name:p.name,size:p.size,price:p.price,promo:p.promo,image:p.image||null}});H.map=map;
       S.db.doc("settings/kroger").set({map:map}).catch(function(){});H.done="Added "+j.added+" item"+(j.added===1?"":"s")+" to your Harris Teeter cart. Open it to check everything, pick a time and check out.";H.review=null}
     else{if(j.error==="not_connected")H.connected=false;H.err=krErr(j)}render()})};
   var cancel=el("button","b","Cancel");cancel.style.cssText="margin:8px 0 0 8px";cancel.onclick=function(){H.review=null;render()};c.appendChild(add);c.appendChild(cancel);msg();return c}

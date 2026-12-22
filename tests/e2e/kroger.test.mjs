@@ -98,6 +98,29 @@ test("Harris Teeter: Fill waits for the pantry check, like the other order butto
   } finally { await app.close(); }
 });
 
+test("Harris Teeter: a line with two sizes becomes two rows, each pre-picking its size", async () => {
+  const d = withList(), week = Object.values(d.meals)[0].week;
+  d.shoplist = { e: { name: "green chile enchilada sauce", buy: "1 can (28 oz) + 1 can (10 oz) green chile enchilada sauce", week, kind: "recipe", order: 1, have: false, checked: true } };
+  const app = await startApp({ data: d, kr: (b) => b.action === "status" ? { ok: true, connected: true, store: { id: "1", name: "Harris Teeter Bowie" } }
+    : b.action === "search" ? { ok: true, results: { "green chile enchilada sauce": [P("10", "Old El Paso Green Chile Enchilada Sauce", "10 oz", 1.99), P("19", "Old El Paso Green Chile Enchilada Sauce", "19 oz", 2.99), P("28", "Las Palmas Green Chile Enchilada Sauce", "28 oz", 3.49)] } }
+    : b.action === "add" ? { ok: true, added: b.items.length } : {} });
+  try {
+    await app.tab("Groceries");
+    await app.page.locator("#htcard button", { hasText: /Fill my Harris Teeter cart \(1 item\)/ }).click();
+    await app.page.waitForTimeout(500);
+    const t = await text(app.page.locator("#htcard"));
+    assert.match(t, /1 can \(28 oz\) green chile enchilada sauce/);
+    assert.match(t, /1 can \(10 oz\) green chile enchilada sauce/);
+    assert.equal(app.calls.kr.filter((b) => b.action === "search").length, 1, "searched once for both sizes");
+    await app.page.locator("#htcard button", { hasText: /Add 2 items/ }).click();
+    await app.page.waitForTimeout(500);
+    assert.deepEqual(app.calls.kr.find((b) => b.action === "add").items, [{ upc: "28", quantity: 1 }, { upc: "10", quantity: 1 }]);
+    const map = app.data("settings").kroger.map;
+    assert.equal(map["green chile enchilada sauce|28oz"].upc, "28");
+    assert.equal(map["green chile enchilada sauce|10oz"].upc, "10");
+  } finally { await app.close(); }
+});
+
 test("Harris Teeter card stays hidden until the Kroger keys are set", async () => {
   const app = await startApp({ data: withList() });
   try {
