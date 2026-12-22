@@ -1,0 +1,14 @@
+{
+  "name": "family-meals-app",
+  "private": true,
+  "description": "Family Meals web app. No build step: GitHub Pages serves these files as they are. This file only holds the test commands.",
+  "scripts": {
+    "test": "node --experimental-strip-types --test tests/*.test.mjs",
+    "test:e2e": "node --test --test-concurrency=1 tests/e2e/*.test.mjs",
+    "test:all": "npm test && npm run test:e2e"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
+  },
+  "engines": { "node": ">=22.6" }
+}

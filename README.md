@@ -3,3 +3,9 @@
 Static web app (installable on a phone). Contains no family data: it reads and writes a private data repo using a token entered once per device.
 
 Files: `index.html` (the app), `fm-db.js` (GitHub-backed storage), `sw.js` + `manifest.webmanifest` (offline and install).
+
+## Tests (added Dec 22)
+- **Unit tests** (`npm test`, Node 22.6+): `tests/core.test.mjs` covers `core.js` (dates, which week a meal belongs to, pantry matching); `tests/skylight-plan.test.mjs` covers the Skylight sync rules in `supabase/functions/skylight/plan.ts` (moves, renames, removals, frame-side changes reported not overwritten, make-ahead reminder times, grocery follow-ups). No network.
+- **Browser tests** (`npm run test:e2e`): `tests/e2e/` opens the real app in headless Chromium with made-up household data (`fixtures.mjs`) and fake GitHub, Skylight and recipe-import services (`harness.mjs`). Covers the Week tab, the Cook tab list and Tonight shortcut, jump buttons, What can we make?, link and photo import (including errors and one-recipe-per-picture), and when Skylight sync runs. Set `CHROME_PATH` to use an installed Chrome.
+- **GitHub Actions** (`.github/workflows/tests.yml`) runs both on every push.
+- Logic worth testing goes in `core.js` (browser and Node) or `plan.ts` (the Skylight function), not inline in `index.html`. Never put the household's real data in this public repo; add to the fixtures instead.

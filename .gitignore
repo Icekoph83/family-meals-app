@@ -6,3 +6,7 @@
 secrets/
 *.secret*
 .DS_Store
+
+# test tooling
+node_modules/
+test-results/
