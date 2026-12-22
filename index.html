@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head>
-<meta name="app-v" content="2026-12-22h"><meta charset="utf-8">
+<meta name="app-v" content="2026-12-22i"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#24402F">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1019,8 +1019,9 @@ function renderWeek(v){
     nav.appendChild(pv);nav.appendChild(mid);nav.appendChild(nx);v.appendChild(nav);var navShown=true;
     var acts=el("div","row");acts.style.cssText="gap:8px;flex-wrap:wrap;margin:-4px 0 12px;justify-content:center";
     var bk=el("button","b sm","Today");bk.onclick=function(){S.wk=cur;S.jump=1;render()};acts.appendChild(bk);
-    if(S.db&&S.canWrite&&(window.FM_BACKEND!=="sb"||(S.sky&&S.sky.enabled))){var syp=(S.reqs||[]).some(function(x){return x.type==="skylight-sync"&&x.status==="pending"});var syb=el("button","b sm",syp?"Skylight sync asked":"Sync Skylight");syb.disabled=S.busy||syp;syb.onclick=function(){write(sendReq("skylight-sync","Sync the plan and Skylight",{}))};acts.appendChild(syb)}
-    v.appendChild(acts)
+    if(S.db&&S.canWrite&&(window.FM_BACKEND!=="sb"||(S.sky&&S.sky.enabled))){var syp=(S.reqs||[]).some(function(x){return x.type==="skylight-sync"&&x.status==="pending"});var syb=el("button","b sm",S.skySyncing?"Syncing Skylight…":syp&&!skyLive()?"Skylight sync asked":"Sync Skylight");syb.disabled=S.busy||!!S.skySyncing||(syp&&!skyLive());
+      syb.onclick=function(){if(skyLive())skySync(true);else write(sendReq("skylight-sync","Sync the plan and Skylight",{}))};acts.appendChild(syb)}
+    v.appendChild(acts);if(S.skyWkMsg){var wm=el("div","status",S.skyWkMsg);v.appendChild(wm)}
   }
   if(!searching&&FMLook.look()==="story")v.insertBefore(storyHero(),v.firstChild);
   if(!searching&&list.length)v.appendChild(dayStrip(list));
@@ -2058,6 +2059,21 @@ function skyAdd(lines){lines=(lines||[]).filter(function(x){return x&&x.id&&(x.b
     if(!j||!j.ok||!j.items)return 0;var by={};lines.forEach(function(x){by[x.id]=x});var jobs=[];
     j.items.forEach(function(it){var x=by[it.key];if(x&&it.id)jobs.push(putShop(x,{skySent:true,skyItem:it.id}))});
     return Promise.all(jobs).then(function(){return jobs.length})})}
+/* Make Skylight match the plan now: dinners, lunches, moves, renames and make-ahead reminders (the Skylight
+   function does the work and saves the Skylight ids into the data itself). Runs after this phone changes a meal,
+   when the app opens (if the last sync is over 30 minutes old), and from the Sync Skylight button. */
+var skyT=null;
+function skySync(manual){if(!skyLive()||S.skySyncing)return Promise.resolve(null);S.skySyncing=true;if(manual){S.skyWkMsg="";render()}
+  return skyCall({action:"sync"}).then(function(j){S.skySyncing=false;
+    if(j&&j.ok){var parts=[];if(j.planned)parts.push(j.planned+" added");if(j.moved)parts.push(j.moved+" moved");if(j.updated)parts.push(j.updated+" renamed");if(j.removed)parts.push(j.removed+" removed");
+      var ev=(j.events||0)+(j.eventsMoved||0)+(j.eventsRemoved||0);if(ev)parts.push(ev+" make-ahead reminder"+(ev===1?"":"s")+" updated");
+      if(manual)S.skyWkMsg=parts.length?"Skylight updated: "+parts.join(", ")+".":"Skylight already matches the plan.";
+      (S.reqs||[]).filter(function(x){return x.type==="skylight-sync"&&x.status==="pending"}).forEach(function(x){S.db.doc("requests/"+x.id).update({status:"done",result:"Synced from the app."})});
+      if(window.FM&&FM.refresh)FM.refresh();if(j.more)setTimeout(function(){skySync(false)},1500)}
+    else if(manual&&!S.skyNeed)S.skyWkMsg="Couldn't reach Skylight just now. Try again in a minute.";
+    render();return j})}
+function skySyncSoon(){if(!skyLive())return;clearTimeout(skyT);skyT=setTimeout(function(){skySync(false)},4000)}
+window.addEventListener("fmdb:saved",function(e){if(e.detail&&e.detail.name==="meals")skySyncSoon()});
 function skyLiveCard(){var N=S.skyNeed;if(!N||!skyLive())return null;var E=S.skyIn||(S.skyIn={code:"",msg:"",busy:false});var c=el("div","card");
   c.appendChild(el("div","day","Skylight needs a quick sign-in"));
   c.appendChild(el("div","note",(N.needCode?"Skylight emailed a 6-digit code to the Skylight account's email address"+(S.me&&S.me!=="jake"?" (Jake's email; ask him for it)":"")+". Type it here to reconnect live updates (only needed once in a while).":"The live Skylight connection is signed out. Start a sign-in and Skylight will email a 6-digit code"+(S.me&&S.me!=="jake"?" to Jake's email":"")+".")+" Until then, changes wait here and the scheduled sync sends them."));
@@ -2272,7 +2288,8 @@ function init(){
     S.db.doc("settings/reminder").onSnapshot(function(d){var x=null;try{x=d.data()}catch(e){}S.scUrl=(x&&x.url)||"";render()},function(){});
     S.db.doc("settings/skylight").onSnapshot(function(d){var x=null;try{x=d.data()}catch(e){}S.sky=x||null;render()},function(){});
     S.db.doc("settings/stores").onSnapshot(function(d){var x=null;try{x=d.data()}catch(e){}S.stores=x||null;render()},function(){});
-    S.db.doc("settings/syncreport").onSnapshot(function(d){var x=null;try{x=d.data()}catch(e){}S.sync=x||null;render()},function(){});
+    S.db.doc("settings/syncreport").onSnapshot(function(d){var x=null;try{x=d.data()}catch(e){}S.sync=x||null;
+      if(!S.skyBoot){S.skyBoot=true;if(!x||!x.ts||Date.now()-x.ts>30*60e3)setTimeout(function(){skySync(false)},2500)}render()},function(){});
     S.db.collection("quick").onSnapshot(function(s){S.quick=s.docs.map(function(d){return Object.assign({},d.data(),{id:d.id})});render()},function(){S.quick=[]});
     S.phx={};S.phf={};S.db.collection("phx").onSnapshot(function(s){S.phx={};s.docs.forEach(function(d){var x=d.data();if(x&&x.f)S.phx[d.id]=x});phLoad()},function(){});
     S.phs={};for(var pn=0;pn<8;pn++)(function(n){S.db.collection("ph"+n).onSnapshot(function(s){var o={};s.docs.forEach(function(d){var x=d.data();if(x&&x.d)o[d.id]=x.d});S.phs[n]=o;phMerge();render()},function(){})})(pn);

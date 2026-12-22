@@ -85,6 +85,7 @@
             return r.json().then(function (j) {
               c.data = next; c.sha = j.content && j.content.sha || c.sha; c.etag = "";
               lsSet(K_CACHE + c.name, JSON.stringify(next));
+              try { window.dispatchEvent(new CustomEvent("fmdb:saved", { detail: { name: c.name } })) } catch (e) {}
             });
           });
         });
@@ -216,7 +217,7 @@
   }
   window.addEventListener("fm-auth", function () { if (!ready) { ready = setupScreen("That token stopped working. Paste a new one.").then(function () { ready = null; location.reload() }) } });
 
-  window.FM = { signOut: function () { lsDel(K_TOKEN); location.reload() }, who: me, setWho: function (w) { lsSet(K_WHO, w) } };
+  window.FM = { refresh: function () { Object.keys(cols).forEach(function (n) { var c = cols[n]; if (c.subs.length) pull(c, true).then(function () { emit(c) }).catch(function () {}) }) }, signOut: function () { lsDel(K_TOKEN); location.reload() }, who: me, setWho: function (w) { lsSet(K_WHO, w) } };
   window.claude = {
     use: function (name) {
       if (name === "db") return ensure().then(function () { return db });
