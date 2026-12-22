@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head>
-<meta name="app-v" content="2026-12-22a"><meta charset="utf-8">
+<meta name="app-v" content="2026-12-22b"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#24402F">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -626,13 +626,19 @@ var IMP_ERR={not_configured:"Recipe import isn't switched on yet: the Claude API
   no_recipe_in_photos:"Couldn't find a recipe in those pictures. Make sure the ingredient and step slides are included.",
   too_many_photos:"That's more than 8 pictures. Pick the ones with the ingredients and steps.",
   bad_photo:"One of the pictures couldn't be read. Try a screenshot instead.",
+  no_credit:"The Claude API account has no credit yet. In the Claude Console, open Billing, add a few dollars of credit, then try again.",
+  bad_model:"The import is set to a Claude model this account can't use. Tell Claude in chat so it can switch it.",
   too_short:"That's too short to be a recipe. Paste the ingredients and the steps.",
   busy:"Claude is busy right now. Try again in a minute.",
   claude_failed:"Claude couldn't finish this one. Try again, or paste the recipe text instead."};
+function impErr(j){var m=IMP_ERR[j&&j.error];if(j&&j._s===413)return "Those pictures are too big together. Try fewer at a time.";
+  if(m&&j.error==="claude_failed"&&j.detail)m+=" (Claude said: "+String(j.detail).slice(0,160)+")";
+  return m||(j&&j._s===0?"Couldn't reach the import service. Check the connection and try again.":"Something went wrong ("+((j&&j.error)||(j&&j._s))+(j&&j.detail?": "+String(j.detail).slice(0,160):"")+").")}
+function impNext(st){st.saving=false;(st.recs||[]).shift();if(st.recs&&st.recs.length){st.rec=st.recs[0]}else{S.imp={mode:st.mode==="photos"?"photos":"url",url:"",text:"",notes:"",err:st.err}}}
 function importCard(){var I=window.FMImport,st=S.imp=S.imp||{mode:"url",url:"",text:"",notes:""};
   var c=el("div","card");c.appendChild(el("h2",null,"Add a recipe"));
   if(!I||!I.ok()){c.appendChild(el("div","mut","Import from a link works when this device is signed in with the GitHub access key."));return c}
-  if(st.rec){var r=st.rec;c.appendChild(el("div","mut","Here's how it came out. Nothing is saved yet."));
+  if(st.rec){var r=st.rec,many=(st.recs||[]).length>1;c.appendChild(el("div","mut",(many?"Recipe 1 of "+st.recs.length+". ":"")+"Here's how it came out. Nothing is saved yet."));
     var b=el("div","card");b.appendChild(el("h2",null,r.title));b.appendChild(el("div","mut",[r.time,r.servings,r.cost].filter(Boolean).join(" · ")));
     if(r.intro)b.appendChild(el("p",null,r.intro));
     if(r.changes&&r.changes.length){b.appendChild(el("b",null,"What changed for your family"));var ul=el("ul");r.changes.forEach(function(x){ul.appendChild(el("li",null,x))});b.appendChild(ul)}
@@ -640,8 +646,8 @@ function importCard(){var I=window.FMImport,st=S.imp=S.imp||{mode:"url",url:"",t
     b.appendChild(el("div","mut",(r.ingredients||[]).length+" ingredients · "+(r.steps||[]).length+" steps"+(r.source?" · "+r.source.replace(/\s+https?:\/\/\S+$/,""):"")));
     c.appendChild(b);
     var row=el("div","row");var sv=el("button","pri",st.saving?"Saving…":"Save to recipes");sv.disabled=!!st.saving;
-    sv.onclick=function(){st.saving=true;render();I.save(r).then(function(id){S.imp={mode:"url",url:"",text:"",notes:""};S.toast="Saved \u201c"+r.title+"\u201d to your recipes. Ask for it when planning a week, or swap it into a night.";render()}).catch(function(){st.saving=false;st.err="Couldn't save it. Try again.";render()})};
-    var ds=el("button",null,"Discard");ds.onclick=function(){st.rec=null;render()};row.appendChild(sv);row.appendChild(ds);c.appendChild(row);
+    sv.onclick=function(){st.saving=true;render();I.save(r).then(function(id){S.toast="Saved \u201c"+r.title+"\u201d to your recipes. Ask for it when planning a week, or swap it into a night.";impNext(st);render()}).catch(function(){st.saving=false;st.err="Couldn't save it. Try again.";render()})};
+    var ds=el("button",null,"Discard");ds.onclick=function(){impNext(st);render()};row.appendChild(sv);row.appendChild(ds);c.appendChild(row);
     if(st.err)c.appendChild(el("div","warnbox",st.err));return c}
   var tabs=el("div","row");[["url","From a link"],["photos","From photos"],["text","Paste the recipe text"]].forEach(function(x){var t=el("button",st.mode===x[0]?"pri":null,x[1]);t.onclick=function(){st.mode=x[0];st.err="";render()};tabs.appendChild(t)});c.appendChild(tabs);
   st.pics=st.pics||[];
@@ -658,11 +664,25 @@ function importCard(){var I=window.FMImport,st=S.imp=S.imp||{mode:"url",url:"",t
   else{inp=document.createElement("textarea");inp.rows=6;inp.placeholder="Paste the ingredients and steps";inp.value=st.text;inp.oninput=function(){st.text=inp.value}}
   inp.style.cssText="width:100%;box-sizing:border-box;margin:8px 0;padding:10px;font:inherit;border:1px solid var(--line);border-radius:10px;background:var(--card2,var(--card));color:inherit";c.appendChild(inp);
   var nt=document.createElement("input");nt.placeholder="Anything to change? (optional, e.g. make it in the Instant Pot)";nt.value=st.notes;nt.oninput=function(){st.notes=nt.value};nt.style.cssText=inp.style.cssText;c.appendChild(nt);
-  var go=el("button","pri",st.busy?"Reading and adapting it…":"Import");go.disabled=!!st.busy;
-  go.onclick=function(){var body=st.mode==="url"?{url:st.url.trim()}:st.mode==="photos"?{images:st.pics.map(function(p){return {type:p.type,data:p.data}}),text:st.text}:{text:st.text};
-    if(st.mode==="photos"?!st.pics.length:!(body.url||body.text&&body.text.trim())){st.err=st.mode==="url"?"Paste a link first.":st.mode==="photos"?"Choose the recipe pictures first.":"Paste the recipe first.";render();return}
-    body.notes=st.notes;st.busy=true;st.err="";render();
-    I.run(body).then(function(j){st.busy=false;if(j&&j.ok&&j.recipe){st.rec=j.recipe;st.pics=[]}else{if(j&&j.error==="social_post")st.mode="photos";st.err=j&&j._s===413?"Those pictures are too big together. Try fewer at a time.":IMP_ERR[j&&j.error]||(j&&j._s===0?"Couldn't reach the import service. Check the connection and try again.":"Something went wrong ("+((j&&j.error)||(j&&j._s))+").")}render()})};
+  if(st.mode==="photos"&&st.pics.length>1){var ch=el("div","row");ch.style.cssText="flex-wrap:wrap;gap:6px;margin:4px 0";
+    [[false,"One recipe across these pictures"],[true,"A different recipe in each picture"]].forEach(function(x){var t=el("button",!!st.each===x[0]?"pri":null,x[1]);t.onclick=function(){st.each=x[0];render()};ch.appendChild(t)});c.appendChild(ch)}
+  var go=el("button","pri",st.busy?(st.prog||"Reading and adapting it…"):"Import");go.disabled=!!st.busy;
+  go.onclick=function(){var ph=st.mode==="photos";
+    if(ph?!st.pics.length:!(st.mode==="url"?st.url.trim():st.text.trim())){st.err=st.mode==="url"?"Paste a link first.":ph?"Choose the recipe pictures first.":"Paste the recipe first.";render();return}
+    var pic=function(p){return {type:p.type,data:p.data}};
+    var jobs=ph?(st.each&&st.pics.length>1?st.pics.map(function(p){return {images:[pic(p)],text:st.text}}):[{images:st.pics.map(pic),text:st.text}]):[st.mode==="url"?{url:st.url.trim()}:{text:st.text}];
+    jobs.forEach(function(b){b.notes=st.notes});
+    st.busy=true;st.err="";st.recs=[];var fails=[],n=0;
+    var next=function(){if(n>=jobs.length){st.busy=false;st.prog="";
+        if(st.recs.length){st.rec=st.recs[0];st.pics=[]}if(fails.length)st.err=fails.join(" ")
+        render();return}
+      var k=n++;if(jobs.length>1)st.prog="Reading picture "+(k+1)+" of "+jobs.length+"…";render();
+      I.run(jobs[k]).then(function(j){if(j&&j.ok&&j.recipe)st.recs.push(j.recipe);
+        else{if(j&&j.error==="social_post")st.mode="photos";var m=impErr(j);
+          if(j&&/^(no_credit|bad_key|bad_model|not_configured|not_allowed)$/.test(j.error)){fails=[m];n=jobs.length}
+          else fails.push(jobs.length>1?"Picture "+(k+1)+": "+m:m)}
+        next()})};
+    next()};
   c.appendChild(go);
   if(st.busy)c.appendChild(el("div","mut",(st.mode==="photos"?"Claude is reading the pictures and adapting the recipe":"Claude is adapting it")+" for Lenora, your no-go foods and your kitchen. This takes about a minute; you can stay on this screen."));
   if(st.err)c.appendChild(el("div","warnbox",st.err));

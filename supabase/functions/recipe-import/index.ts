@@ -277,7 +277,10 @@ Deno.serve(async (req) => {
     rec.imported = { at: Date.now(), from: sourceUrl || (how === "photos" ? "photos" : "pasted text"), how, model: MODEL };
     return json(req, 200, { ok: true, recipe: rec, usage: out.usage });
   } catch (e: any) {
-    const st = e?.status || 500;
-    return json(req, st === 401 || st === 403 ? 503 : 502, { error: st === 401 || st === 403 ? "bad_key" : st === 429 ? "busy" : "claude_failed", detail: e?.detail || "" });
+    const st = e?.status || 500, detail = String(e?.detail || "");
+    console.error("claude call failed", st, detail);
+    const error = st === 401 || st === 403 ? "bad_key" : /credit balance|billing/i.test(detail) ? "no_credit"
+      : st === 429 || st === 529 ? "busy" : /model/i.test(detail) && st === 404 ? "bad_model" : "claude_failed";
+    return json(req, error === "bad_key" || error === "no_credit" ? 503 : 502, { error, status: st, detail });
   }
 });
