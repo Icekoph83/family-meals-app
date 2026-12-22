@@ -9,12 +9,12 @@ const P = (upc, name, size, price) => ({ upc, name, brand: "HT", size, price, pr
 
 function withList() {
   const d = household(), week = Object.values(d.meals)[0].week;
-  const line = (id, name, buy, order) => [id, { name, buy, week, kind: "recipe", order, section: "Pantry", have: false, checked: false }];
+  const line = (id, name, buy, order) => [id, { name, buy, week, kind: "recipe", order, section: "Pantry", have: false, checked: true }];
   d.shoplist = Object.fromEntries([
     line("s1", "black beans", "2 cans (15 oz each) black beans, no salt added", 1),
     line("s2", "pork tenderloin", "1 1/2 lb pork tenderloin", 2),
     line("s3", "dragon fruit", "1 dragon fruit", 3),
-    ["s4", { name: "basics", buy: "Check eggs", week, kind: "check", have: false }],
+    ["s4", { name: "basics", buy: "Check eggs", week, kind: "check", have: true }], // pantry check done
   ]);
   return d;
 }
@@ -82,6 +82,17 @@ test("Harris Teeter: connect, pick a store, review matches, add to cart, then re
     await app.page.waitForTimeout(500);
     assert.deepEqual(app.calls.kr.find((b) => b.action === "search").terms, ["dragon fruit"]);
     assert.match(await text(app.page.locator("#htcard")), /Bush's Black Beans/);
+  } finally { await app.close(); }
+});
+
+test("Harris Teeter: Fill waits for the pantry check, like the other order buttons", async () => {
+  const d = withList(); d.shoplist.s3.checked = false;
+  const app = await startApp({ data: d, kr: fakeKroger({ connected: true, store: { id: "1", name: "Harris Teeter Bowie" } }) });
+  try {
+    await app.tab("Groceries");
+    const b = app.page.locator("#htcard button", { hasText: /Fill my Harris Teeter cart/ });
+    assert.match(await b.innerText(), /finish the pantry check: 1 left/);
+    assert.equal(await b.isDisabled(), true);
   } finally { await app.close(); }
 });
 
