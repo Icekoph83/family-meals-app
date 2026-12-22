@@ -296,6 +296,47 @@ async function syncMeals(t: string) {
   return { ...n, report, more: writes >= MAX_WRITES };
 }
 
+// ---- grocery list follow-ups (old job's step 5b and the Skylight half of 4b) -------------------------------
+// - extras typed into the Groceries tab this week that never reached Skylight: add them;
+// - lines Claude's hourly task added after a quick swap (`skyQueue:true`): add them;
+// - lines it re-sized (`skyRelabel:true`, already on Skylight): rename the Skylight item;
+// - settings.json `skyRemove` [ids]: Skylight items of lines it dropped: delete them.
+function satKey(iso: string) { const d = new Date(iso + "T12:00:00Z"); return addDays(iso, -((d.getUTCDay() + 1) % 7)); }
+async function syncList(t: string) {
+  const week = satKey(isoDay(new Date()));
+  const shop: Record<string, any> = (await readRepo(t, "shoplist")).obj;
+  const settings: Record<string, any> = (await readRepo(t, "settings")).obj;
+  const base = `/frames/${FRAME}/lists/${LIST}/list_items`;
+  const patch: Record<string, Record<string, unknown>> = {};
+  const n = { listAdded: 0, listRenamed: 0, listRemoved: 0 };
+  for (const [id, x] of Object.entries(shop)) {
+    if (!x || x.kind === "check" || x.have) continue;
+    const extra = x.kind === "extra" && x.week === week && !x.skySent && !x.skyItem;
+    const queued = x.skyQueue && !x.skySent && !x.skyItem;
+    const label = clean(x.buy || x.name);
+    if ((extra || queued) && label) {
+      const d = await sky("POST", base, { label });
+      const nid = String(d?.data?.id ?? "");
+      patch[id] = { skySent: true, skyQueue: null, ...(nid ? { skyItem: nid } : {}) }; n.listAdded++;
+    } else if (x.skyQueue && (x.skySent || x.skyItem)) {
+      patch[id] = { skyQueue: null }; // already on Skylight
+    } else if (x.skyRelabel && x.skyItem && label) {
+      await sky("PATCH", `${base}/${x.skyItem}`, { label }).catch((e) => { if (!/_404$/.test(e.message)) throw e; });
+      patch[id] = { skyRelabel: null }; n.listRenamed++;
+    }
+  }
+  const rm = (Array.isArray(settings.skyRemove) ? settings.skyRemove : []).map(String).filter((x: string) => /^\d{1,15}$/.test(x)).slice(0, 60);
+  for (const id of rm) { await sky("DELETE", `${base}/${id}`).catch((e) => { if (!/_404$/.test(e.message)) throw e; }); n.listRemoved++; }
+  const ids = Object.keys(patch);
+  if (ids.length) await patchRepo(t, "shoplist", (o) => {
+    let ch = false;
+    for (const id of ids) { if (!o[id]) continue; for (const [k, v] of Object.entries(patch[id])) { if (v === null) { if (k in o[id]) { delete o[id][k]; ch = true; } } else if (o[id][k] !== v) { o[id][k] = v; ch = true; } } }
+    return ch;
+  }, `Skylight sync: ${ids.length} grocery line${ids.length === 1 ? "" : "s"}`);
+  if (rm.length) await patchRepo(t, "settings", (o) => { const left = (o.skyRemove || []).map(String).filter((x: string) => !rm.includes(x)); if (left.length === (o.skyRemove || []).length) return false; o.skyRemove = left; return true; }, "Skylight sync: removed grocery items");
+  return n;
+}
+
 // ---- handler -------------------------------------------------------------------------------------------
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: cors(req) });
@@ -372,7 +413,8 @@ Deno.serve(async (req) => {
         const tok = (req.headers.get("x-gh-token") || "").trim();
         const res = await sql.begin(async (tx) => {
           await tx`select pg_advisory_xact_lock(58192240)`;
-          return await syncMeals(tok);
+          const meals = await syncMeals(tok);
+          return { ...meals, ...(await syncList(tok)) };
         });
         return json(req, 200, { ok: true, ...res });
       }

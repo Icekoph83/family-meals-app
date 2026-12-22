@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head>
-<meta name="app-v" content="2026-12-22i"><meta charset="utf-8">
+<meta name="app-v" content="2026-12-22j"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#24402F">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2066,7 +2066,7 @@ var skyT=null;
 function skySync(manual){if(!skyLive()||S.skySyncing)return Promise.resolve(null);S.skySyncing=true;if(manual){S.skyWkMsg="";render()}
   return skyCall({action:"sync"}).then(function(j){S.skySyncing=false;
     if(j&&j.ok){var parts=[];if(j.planned)parts.push(j.planned+" added");if(j.moved)parts.push(j.moved+" moved");if(j.updated)parts.push(j.updated+" renamed");if(j.removed)parts.push(j.removed+" removed");
-      var ev=(j.events||0)+(j.eventsMoved||0)+(j.eventsRemoved||0);if(ev)parts.push(ev+" make-ahead reminder"+(ev===1?"":"s")+" updated");
+      var gl=(j.listAdded||0)+(j.listRenamed||0)+(j.listRemoved||0);if(gl)parts.push(gl+" grocery item"+(gl===1?"":"s")+" updated");var ev=(j.events||0)+(j.eventsMoved||0)+(j.eventsRemoved||0);if(ev)parts.push(ev+" make-ahead reminder"+(ev===1?"":"s")+" updated");
       if(manual)S.skyWkMsg=parts.length?"Skylight updated: "+parts.join(", ")+".":"Skylight already matches the plan.";
       (S.reqs||[]).filter(function(x){return x.type==="skylight-sync"&&x.status==="pending"}).forEach(function(x){S.db.doc("requests/"+x.id).update({status:"done",result:"Synced from the app."})});
       if(window.FM&&FM.refresh)FM.refresh();if(j.more)setTimeout(function(){skySync(false)},1500)}
