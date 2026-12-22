@@ -58,11 +58,13 @@ test("Harris Teeter: connect, pick a store, review matches, add to cart, then re
     await app.page.waitForTimeout(500);
     assert.deepEqual(app.calls.kr.find((b) => b.action === "search").terms, ["black beans", "pork tenderloin", "dragon fruit"]);
     const t = await text(card());
-    assert.match(t, /HT Black Beans · 15.5 oz · \$1.29/);
+    assert.match(t, /HT Black Beans 15.5 oz · \$1.29/);
     assert.match(t, /No match at Harris Teeter/);
     assert.match(t, /2 items · about \$11.57/); // 2 × 1.29 + 8.99
     // Pick the other bean brand, then add.
-    await card().locator("select").first().selectOption("1");
+    assert.equal(await card().locator(".krpick").count(), 3, "one card per choice");
+    await card().locator(".krpick", { hasText: "Bush's Black Beans" }).click();
+    assert.equal(await card().locator(".krpick.on", { hasText: "Bush's Black Beans" }).getAttribute("aria-pressed"), "true");
     await card().locator("button", { hasText: "Delivery" }).click();
     await card().locator("button", { hasText: /Add 2 items to my Harris Teeter cart/ }).click();
     await app.page.waitForTimeout(600);

@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head>
-<meta name="app-v" content="2026-12-22m"><meta charset="utf-8">
+<meta name="app-v" content="2026-12-22n"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#24402F">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -268,6 +268,13 @@ button.b.madeon{background:var(--okbg);color:var(--ok);border-color:var(--ok)}
 .chap{font-family:var(--fh);color:var(--hi);font-weight:800}
 .story-end{text-align:center;font:800 18px var(--fh);color:var(--mute);margin:18px 0 6px}
 .story-end span{display:block;font:600 14px var(--fb);margin-top:2px}
+#htcard .krstrip{display:flex;gap:8px;overflow-x:auto;padding:6px 2px 4px;margin-top:4px;scroll-snap-type:x proximity}
+#htcard .krpick{flex:0 0 118px;scroll-snap-align:start;display:flex;flex-direction:column;align-items:stretch;gap:4px;padding:6px;border:1.5px solid var(--line);border-radius:12px;background:var(--card);color:inherit;font:inherit;text-align:left;min-height:0}
+#htcard .krpick.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent) inset}
+#htcard .krpick img,#htcard .krnoimg{width:100%;height:84px;object-fit:contain;background:#fff;border-radius:8px}
+#htcard .krnoimg{display:flex;align-items:center;justify-content:center;font-size:12px;color:#777}
+#htcard .krname{font-size:13px;line-height:1.25;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+#htcard .krmeta{font-size:12px;opacity:.8}
 </style>
 <style>#totop{position:fixed;right:16px;bottom:calc(80px + env(safe-area-inset-bottom));z-index:40;padding:11px 16px;border-radius:999px;border:0;background:var(--accent);color:#fff;font:inherit;font-weight:600;box-shadow:0 4px 14px rgba(0,0,0,.25);display:none;cursor:pointer}
 </style>
@@ -2046,9 +2053,15 @@ function htCard(buy,cw,unchecked){if(window.FM_BACKEND!=="gh"||!phTok()||!S.db)r
     var cbx=document.createElement("input");cbx.type="checkbox";cbx.checked=it.on;cbx.disabled=!it.opts.length;cbx.setAttribute("aria-label","Add "+(it.x.name||it.x.buy));cbx.onchange=function(){it.on=cbx.checked;render()};cbx.style.cssText="margin-top:4px;width:22px;height:22px;min-width:0;flex:none;padding:0";w.appendChild(cbx);
     var body=el("div");body.style.cssText="flex:1;min-width:0";body.appendChild(el("div",null,it.x.buy||it.x.name));
     if(!it.opts.length){body.appendChild(el("div","note","No match at Harris Teeter. Add this one yourself."))}
-    else{var sel=document.createElement("select");sel.style.cssText="width:100%;margin-top:4px;padding:8px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:inherit;font:inherit";
-      it.opts.forEach(function(p,k){var o=document.createElement("option");o.value=k;o.textContent=[p.name,p.size,krMoney(p)].filter(Boolean).join(" · ");if(k===it.pick)o.selected=true;sel.appendChild(o)});
-      sel.setAttribute("aria-label","Harris Teeter product for "+(it.x.name||it.x.buy));sel.onchange=function(){it.pick=+sel.value;render()};body.appendChild(sel);
+    else{/* One card per choice, with Harris Teeter's photo; tap to pick. */
+      var strip=el("div","krstrip");strip.setAttribute("role","group");strip.setAttribute("aria-label","Harris Teeter choices for "+(it.x.name||it.x.buy));
+      it.opts.forEach(function(p,k){var on=k===it.pick;var cd=el("button","krpick"+(on?" on":""));cd.setAttribute("aria-pressed",on?"true":"false");
+        cd.setAttribute("aria-label",[p.name,p.size,krMoney(p)].filter(Boolean).join(", "));
+        if(p.image){var im=document.createElement("img");im.src=p.image;im.alt="";im.loading="lazy";im.onerror=function(){this.style.visibility="hidden"};cd.appendChild(im)}
+        else cd.appendChild(el("div","krnoimg","No photo"));
+        cd.appendChild(el("div","krname",p.name));cd.appendChild(el("div","krmeta",[p.size,krMoney(p)+(p.promo&&p.price&&p.promo<p.price?" (sale)":"")].filter(Boolean).join(" · ")));
+        cd.onclick=function(){it.pick=k;it.on=true;render()};strip.appendChild(cd)});
+      body.appendChild(strip);
       if(it.saved){var re=el("button","b sm","Look for a different one");re.style.marginTop="4px";re.onclick=function(){H.busy=true;render();krCall({action:"search",terms:[it.x.name||it.x.buy]}).then(function(j){H.busy=false;var rs=j.ok?(Object.values(j.results||{})[0]||[]):[];if(rs.length){it.opts=rs;it.pick=0;it.saved=false}else H.err=j.ok?"No other matches found.":krErr(j);render()})};body.appendChild(re)}
       var q=el("div","note","Qty ");var qi=document.createElement("input");qi.type="number";qi.min=1;qi.max=24;qi.value=it.qty;qi.style.cssText="width:64px;display:inline-block;padding:4px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:inherit;font:inherit";qi.onchange=function(){it.qty=Math.max(1,Math.min(24,+qi.value||1));render()};q.appendChild(qi);body.appendChild(q)}
     w.appendChild(body);c.appendChild(w)});
@@ -2057,7 +2070,7 @@ function htCard(buy,cw,unchecked){if(window.FM_BACKEND!=="gh"||!phTok()||!S.db)r
   var mr=el("div","row");H.modality=H.modality||"PICKUP";[["PICKUP","Pickup"],["DELIVERY","Delivery"]].forEach(function(m){var b=el("button","b sm"+(H.modality===m[0]?" p":""),m[1]);b.onclick=function(){H.modality=m[0];render()};mr.appendChild(b)});c.appendChild(mr);
   var add=el("button","b p",H.busy?"Adding…":"Add "+on.length+" item"+(on.length===1?"":"s")+" to my Harris Teeter cart");add.disabled=!!H.busy||!on.length;add.style.marginTop="8px";
   add.onclick=function(){H.busy=true;H.err="";render();krCall({action:"add",modality:H.modality,items:on.map(function(it){return {upc:it.opts[it.pick].upc,quantity:it.qty}})}).then(function(j){H.busy=false;
-    if(j.ok){var map=Object.assign({},H.map||{});on.forEach(function(it){var p=it.opts[it.pick];map[krKey(it.x)]={upc:p.upc,name:p.name,size:p.size,price:p.price,promo:p.promo}});H.map=map;
+    if(j.ok){var map=Object.assign({},H.map||{});on.forEach(function(it){var p=it.opts[it.pick];map[krKey(it.x)]={upc:p.upc,name:p.name,size:p.size,price:p.price,promo:p.promo,image:p.image||null}});H.map=map;
       S.db.doc("settings/kroger").set({map:map}).catch(function(){});H.done="Added "+j.added+" item"+(j.added===1?"":"s")+" to your Harris Teeter cart. Open it to check everything, pick a time and check out.";H.review=null}
     else{if(j.error==="not_connected")H.connected=false;H.err=krErr(j)}render()})};
   var cancel=el("button","b","Cancel");cancel.style.cssText="margin:8px 0 0 8px";cancel.onclick=function(){H.review=null;render()};c.appendChild(add);c.appendChild(cancel);msg();return c}
