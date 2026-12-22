@@ -1,0 +1,95 @@
+// Browser test: the Harris Teeter cart card (Groceries tab) against a fake Kroger function.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { startApp } from "./harness.mjs";
+import { household } from "./fixtures.mjs";
+
+const text = async (loc) => (await loc.innerText()).replace(/\s+/g, " ");
+const P = (upc, name, size, price) => ({ upc, name, brand: "HT", size, price, promo: null, stock: null, image: null });
+
+function withList() {
+  const d = household(), week = Object.values(d.meals)[0].week;
+  const line = (id, name, buy, order) => [id, { name, buy, week, kind: "recipe", order, section: "Pantry", have: false, checked: false }];
+  d.shoplist = Object.fromEntries([
+    line("s1", "black beans", "2 cans (15 oz each) black beans, no salt added", 1),
+    line("s2", "pork tenderloin", "1 1/2 lb pork tenderloin", 2),
+    line("s3", "dragon fruit", "1 dragon fruit", 3),
+    ["s4", { name: "basics", buy: "Check eggs", week, kind: "check", have: false }],
+  ]);
+  return d;
+}
+
+function fakeKroger(state) {
+  return (b, base) => {
+    if (b.action === "status") return { ok: true, connected: state.connected, store: state.store };
+    if (b.action === "connect") return { ok: true, url: base + "?kroger=connected" };
+    if (b.action === "stores") return { ok: true, stores: [{ id: "09700123", name: "Harris Teeter Bowie", address: "Bowie, MD" }] };
+    if (b.action === "setStore") { state.store = { id: b.id, name: b.name }; return { ok: true }; }
+    if (b.action === "search") return { ok: true, results: Object.fromEntries(b.terms.map((t) => [t,
+      t === "black beans" ? [P("0001", "HT Black Beans", "15.5 oz", 1.29), P("0002", "Bush's Black Beans", "15 oz", 1.79)]
+      : t === "pork tenderloin" ? [P("0003", "Pork Tenderloin", "1.5 lb", 8.99)] : []])) };
+    if (b.action === "add") return { ok: true, added: b.items.length };
+    return { status: 400, body: { error: "action" } };
+  };
+}
+
+test("Harris Teeter: connect, pick a store, review matches, add to cart, then reuse saved matches", async () => {
+  const state = { connected: false, store: null };
+  let app = await startApp({ data: withList(), kr: fakeKroger(state) });
+  try {
+    await app.tab("Groceries");
+    const card = () => app.page.locator("#htcard");
+    assert.match(await text(card()), /Connect Harris Teeter/);
+    // Connecting leaves for Harris Teeter's sign-in; the fake sends straight back with ?kroger=connected.
+    state.connected = true;
+    await card().locator("button", { hasText: "Connect Harris Teeter" }).click();
+    await app.page.waitForURL(/\?kroger=connected|\/$/);
+    await app.page.waitForTimeout(1500);
+    assert.match(await text(card()), /Harris Teeter is connected/);
+    assert.doesNotMatch(app.page.url(), /kroger=/, "the address is cleaned up after the return");
+
+    await card().locator("input").fill("20715");
+    await card().locator("button", { hasText: "Find stores" }).click();
+    await card().locator("button", { hasText: "Harris Teeter Bowie" }).click();
+    await app.page.waitForTimeout(300);
+    assert.match(await text(card()), /Shopping at Harris Teeter Bowie/);
+
+    await card().locator("button", { hasText: /Fill my Harris Teeter cart \(3 items\)/ }).click();
+    await app.page.waitForTimeout(500);
+    assert.deepEqual(app.calls.kr.find((b) => b.action === "search").terms, ["black beans", "pork tenderloin", "dragon fruit"]);
+    const t = await text(card());
+    assert.match(t, /HT Black Beans · 15.5 oz · \$1.29/);
+    assert.match(t, /No match at Harris Teeter/);
+    assert.match(t, /2 items · about \$11.57/); // 2 × 1.29 + 8.99
+    // Pick the other bean brand, then add.
+    await card().locator("select").first().selectOption("1");
+    await card().locator("button", { hasText: "Delivery" }).click();
+    await card().locator("button", { hasText: /Add 2 items to my Harris Teeter cart/ }).click();
+    await app.page.waitForTimeout(600);
+    const add = app.calls.kr.find((b) => b.action === "add");
+    assert.deepEqual(add, { action: "add", modality: "DELIVERY", items: [{ upc: "0002", quantity: 2 }, { upc: "0003", quantity: 1 }] });
+    assert.match(await text(card()), /Added 2 items to your Harris Teeter cart/);
+    assert.equal(app.data("settings").kroger.map["black beans"].upc, "0002");
+    assert.deepEqual(app.errors, []);
+  } finally { await app.close(); }
+
+  // Next time: saved matches are used without searching again; only the unmatched line is searched.
+  const d = withList(); d.settings.kroger = { map: { "black beans": { upc: "0002", name: "Bush's Black Beans", size: "15 oz", price: 1.79 }, "pork tenderloin": { upc: "0003", name: "Pork Tenderloin", size: "1.5 lb", price: 8.99 } } };
+  app = await startApp({ data: d, kr: fakeKroger({ connected: true, store: { id: "09700123", name: "Harris Teeter Bowie" } }) });
+  try {
+    await app.tab("Groceries");
+    await app.page.locator("#htcard button", { hasText: /Fill my Harris Teeter cart/ }).click();
+    await app.page.waitForTimeout(500);
+    assert.deepEqual(app.calls.kr.find((b) => b.action === "search").terms, ["dragon fruit"]);
+    assert.match(await text(app.page.locator("#htcard")), /Bush's Black Beans/);
+  } finally { await app.close(); }
+});
+
+test("Harris Teeter card stays hidden until the Kroger keys are set", async () => {
+  const app = await startApp({ data: withList() });
+  try {
+    await app.tab("Groceries");
+    await app.page.waitForTimeout(500);
+    assert.equal(await app.page.locator("#htcard").count(), 0);
+  } finally { await app.close(); }
+});

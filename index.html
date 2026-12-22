@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head>
-<meta name="app-v" content="2026-12-22k"><meta charset="utf-8">
+<meta name="app-v" content="2026-12-22l"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#24402F">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1995,6 +1995,71 @@ function skyAdd(lines){lines=(lines||[]).filter(function(x){return x&&x.id&&(x.b
     if(!j||!j.ok||!j.items)return 0;var by={};lines.forEach(function(x){by[x.id]=x});var jobs=[];
     j.items.forEach(function(it){var x=by[it.key];if(x&&it.id)jobs.push(putShop(x,{skySent:true,skyItem:it.id}))});
     return Promise.all(jobs).then(function(){return jobs.length})})}
+/* ---- Harris Teeter cart (Kroger public API through the `kroger` Supabase function) ----
+   Connect once, pick the store, then "Fill my Harris Teeter cart": each grocery line is matched to a Harris Teeter
+   product (remembered in settings/kroger.map after the first time), shown for review, and added to the household's
+   own cart. The API can't check out; the household reviews and checks out on harristeeter.com. */
+var KR_FN="https://llxfgkxooclkqaazjqbg.supabase.co/functions/v1/kroger";
+function krCall(body){return fetch(KR_FN,{method:"POST",headers:{"content-type":"application/json","x-gh-token":phTok()},body:JSON.stringify(body)})
+  .then(function(r){return r.json().catch(function(){return {}}).then(function(j){j._s=r.status;return j})}).catch(function(){return {_s:0}})}
+var KR_ERR={not_connected:"Harris Teeter needs you to sign in again. Tap Connect Harris Teeter.",kroger_refused:"Harris Teeter turned that down. Try signing in again.",
+  busy:"Harris Teeter is busy right now. Try again in a minute.",no_store:"Pick your store first.",kroger_failed:"Couldn't reach Harris Teeter just now. Try again in a minute."};
+function krErr(j){return KR_ERR[j&&j.error]||(j&&j._s===0?"Couldn't reach the app's server. Check the connection.":"Something went wrong ("+((j&&j.error)||(j&&j._s))+").")}
+function krKey(x){return String(x.name||x.buy||"").toLowerCase().replace(/\s+/g," ").trim()}
+/* How many packages to put in the cart: the leading count of a "2 cans (15 oz each) ..." line; weights and loose amounts count as 1. */
+function krQty(x){var m=/^\s*(\d+)\s+(?!(lb|lbs|pounds?|oz|ounces?|g|kg|cups?|tbsp|tsp|quarts?|pints?|gallons?)\b)/i.exec(String(x.buy||""));return m?Math.max(1,Math.min(24,+m[1])):1}
+function krMoney(p){var v=p&&(p.promo||p.price);return typeof v==="number"?"$"+v.toFixed(2):""}
+(function(){try{var m=/[?&]kroger=(\w+)/.exec(location.search);if(!m)return;
+  S.ht={msg:{connected:"Harris Teeter is connected.",declined:"Harris Teeter sign-in was cancelled.",expired:"That sign-in took too long. Tap Connect Harris Teeter again.",failed:"Harris Teeter sign-in didn't finish. Try again."}[m[1]]||""};
+  history.replaceState(null,"",location.pathname);setTimeout(function(){setTab("shop")},0)}catch(e){}})();
+function htCard(buy,cw){if(window.FM_BACKEND!=="gh"||!phTok()||!S.db)return null;var H=S.ht=S.ht||{};
+  if(!H.loaded&&!H.loading){H.loading=true;Promise.all([krCall({action:"status"}),S.db.doc("settings/kroger").get().catch(function(){return null})]).then(function(a){var j=a[0];H.loading=false;H.loaded=true;
+    if(j._s===503&&j.error==="not_configured"){H.off=true}else if(j.ok){H.connected=j.connected;H.store=j.store}else H.err=krErr(j);
+    try{H.map=(a[1]&&a[1].exists&&a[1].data().map)||{}}catch(e){H.map={}}render()})}
+  if(H.off)return null;
+  var c=el("div","card");c.id="htcard";c.appendChild(el("div","day","Harris Teeter cart"));
+  var msg=function(){if(H.msg)c.appendChild(el("div","status",H.msg));if(H.err)c.appendChild(el("div","banner",H.err))};
+  if(!H.loaded){c.appendChild(el("div","note","Checking Harris Teeter…"));return c}
+  if(!H.connected){c.appendChild(el("div","note","Sign in to Harris Teeter once, and the app can put this week's groceries straight into your cart. You still review and check out yourself."));
+    var cb=el("button","b p",H.busy?"Opening Harris Teeter…":"Connect Harris Teeter");cb.disabled=!!H.busy;
+    cb.onclick=function(){H.busy=true;H.err="";render();krCall({action:"connect"}).then(function(j){if(j.ok&&j.url){location.href=j.url}else{H.busy=false;H.err=krErr(j);render()}})};c.appendChild(cb);msg();return c}
+  if(!H.store||H.pickStore){c.appendChild(el("div","note","Which Harris Teeter? Prices and what's in stock come from this store."));
+    var row=el("div","row");var zi=document.createElement("input");zi.inputMode="numeric";zi.maxLength=5;zi.placeholder="ZIP code";zi.value=H.zip||((S.stores&&S.stores.zip)||"");zi.style.cssText="flex:1;min-width:0;padding:10px;font:inherit;border:1px solid var(--line);border-radius:10px;background:var(--card);color:inherit";
+    var fb=el("button","b","Find stores");fb.onclick=function(){H.zip=zi.value.trim();H.busy=true;H.err="";render();krCall({action:"stores",zip:H.zip}).then(function(j){H.busy=false;if(j.ok){H.stores=j.stores;if(!j.stores.length)H.err="No stores found near "+H.zip+"."}else H.err=krErr(j);render()})};
+    row.appendChild(zi);row.appendChild(fb);c.appendChild(row);
+    (H.stores||[]).forEach(function(s){var b=el("button","b",s.name+(s.address?" · "+s.address:""));b.style.cssText="display:block;width:100%;text-align:left;margin-top:6px";
+      b.onclick=function(){H.busy=true;render();krCall({action:"setStore",id:s.id,name:s.name}).then(function(j){H.busy=false;if(j.ok){H.store={id:s.id,name:s.name};H.pickStore=false;H.stores=null;H.review=null}else H.err=krErr(j);render()})};c.appendChild(b)});
+    msg();return c}
+  var top=el("div","note","Shopping at "+H.store.name+". ");var ch=el("button","b sm","Change store");ch.onclick=function(){H.pickStore=true;render()};top.appendChild(ch);c.appendChild(top);
+  if(H.done){c.appendChild(el("div","status",H.done));var a=document.createElement("a");a.href="https://www.harristeeter.com/cart";a.target="_blank";a.rel="noopener";a.className="b p";a.textContent="Open my Harris Teeter cart";a.style.cssText="display:inline-block;margin-top:8px;text-decoration:none";c.appendChild(a);
+    var again=el("button","b","Start over");again.style.marginLeft="8px";again.onclick=function(){H.done="";H.review=null;render()};c.appendChild(again);msg();return c}
+  var lines=buy.filter(function(x){return !x.checked&&x.kind!=="check"});
+  if(!H.review){var fill=el("button","b p",H.busy?"Matching your list to Harris Teeter…":"Fill my Harris Teeter cart ("+lines.length+" item"+(lines.length===1?"":"s")+")");fill.disabled=!!H.busy||!lines.length;
+    fill.onclick=function(){H.busy=true;H.err="";H.msg="";render();var map=H.map||{};var need=[];lines.forEach(function(x){var k=krKey(x);if(!map[k]&&need.indexOf(x.name||x.buy)<0)need.push(x.name||x.buy)});
+      (need.length?krCall({action:"search",terms:need}):Promise.resolve({ok:true,results:{}})).then(function(j){H.busy=false;if(!j.ok){H.err=krErr(j);render();return}
+        H.review=lines.map(function(x){var k=krKey(x),saved=map[k];var opts=saved?[saved]:((j.results||{})[String(x.name||x.buy).split(/\s+/).slice(0,8).join(" ")]||[]);
+          return {x:x,opts:opts,pick:0,qty:krQty(x),on:opts.length>0,saved:!!saved}});render()})};
+    c.appendChild(fill);c.appendChild(el("div","note","You'll see each match before anything goes in the cart. The app never checks out."));msg();return c}
+  var R=H.review;c.appendChild(el("div","note","Check each match, then add them. Untick anything you'd rather pick yourself."));
+  R.forEach(function(it,i){var w=el("div");w.style.cssText="border-top:1px solid var(--line);padding:8px 0;display:flex;gap:8px;align-items:flex-start";
+    var cbx=document.createElement("input");cbx.type="checkbox";cbx.checked=it.on;cbx.disabled=!it.opts.length;cbx.setAttribute("aria-label","Add "+(it.x.name||it.x.buy));cbx.onchange=function(){it.on=cbx.checked;render()};cbx.style.cssText="margin-top:4px;width:22px;height:22px;min-width:0;flex:none;padding:0";w.appendChild(cbx);
+    var body=el("div");body.style.cssText="flex:1;min-width:0";body.appendChild(el("div",null,it.x.buy||it.x.name));
+    if(!it.opts.length){body.appendChild(el("div","note","No match at Harris Teeter. Add this one yourself."))}
+    else{var sel=document.createElement("select");sel.style.cssText="width:100%;margin-top:4px;padding:8px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:inherit;font:inherit";
+      it.opts.forEach(function(p,k){var o=document.createElement("option");o.value=k;o.textContent=[p.name,p.size,krMoney(p)].filter(Boolean).join(" · ");if(k===it.pick)o.selected=true;sel.appendChild(o)});
+      sel.setAttribute("aria-label","Harris Teeter product for "+(it.x.name||it.x.buy));sel.onchange=function(){it.pick=+sel.value;render()};body.appendChild(sel);
+      if(it.saved){var re=el("button","b sm","Look for a different one");re.style.marginTop="4px";re.onclick=function(){H.busy=true;render();krCall({action:"search",terms:[it.x.name||it.x.buy]}).then(function(j){H.busy=false;var rs=j.ok?(Object.values(j.results||{})[0]||[]):[];if(rs.length){it.opts=rs;it.pick=0;it.saved=false}else H.err=j.ok?"No other matches found.":krErr(j);render()})};body.appendChild(re)}
+      var q=el("div","note","Qty ");var qi=document.createElement("input");qi.type="number";qi.min=1;qi.max=24;qi.value=it.qty;qi.style.cssText="width:64px;display:inline-block;padding:4px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:inherit;font:inherit";qi.onchange=function(){it.qty=Math.max(1,Math.min(24,+qi.value||1));render()};q.appendChild(qi);body.appendChild(q)}
+    w.appendChild(body);c.appendChild(w)});
+  var on=R.filter(function(it){return it.on&&it.opts.length});var tot=on.reduce(function(a,it){var p=it.opts[it.pick];var v=p&&(p.promo||p.price);return a+(typeof v==="number"?v*it.qty:0)},0);
+  c.appendChild(el("div","note",on.length+" item"+(on.length===1?"":"s")+(tot?" · about $"+tot.toFixed(2)+" at today's Harris Teeter prices":"")));
+  var mr=el("div","row");H.modality=H.modality||"PICKUP";[["PICKUP","Pickup"],["DELIVERY","Delivery"]].forEach(function(m){var b=el("button","b sm"+(H.modality===m[0]?" p":""),m[1]);b.onclick=function(){H.modality=m[0];render()};mr.appendChild(b)});c.appendChild(mr);
+  var add=el("button","b p",H.busy?"Adding…":"Add "+on.length+" item"+(on.length===1?"":"s")+" to my Harris Teeter cart");add.disabled=!!H.busy||!on.length;add.style.marginTop="8px";
+  add.onclick=function(){H.busy=true;H.err="";render();krCall({action:"add",modality:H.modality,items:on.map(function(it){return {upc:it.opts[it.pick].upc,quantity:it.qty}})}).then(function(j){H.busy=false;
+    if(j.ok){var map=Object.assign({},H.map||{});on.forEach(function(it){var p=it.opts[it.pick];map[krKey(it.x)]={upc:p.upc,name:p.name,size:p.size,price:p.price,promo:p.promo}});H.map=map;
+      S.db.doc("settings/kroger").set({map:map}).catch(function(){});H.done="Added "+j.added+" item"+(j.added===1?"":"s")+" to your Harris Teeter cart. Open it to check everything, pick a time and check out.";H.review=null}
+    else{if(j.error==="not_connected")H.connected=false;H.err=krErr(j)}render()})};
+  var cancel=el("button","b","Cancel");cancel.style.cssText="margin:8px 0 0 8px";cancel.onclick=function(){H.review=null;render()};c.appendChild(add);c.appendChild(cancel);msg();return c}
 /* Make Skylight match the plan now: dinners, lunches, moves, renames and make-ahead reminders (the Skylight
    function does the work and saves the Skylight ids into the data itself). Runs after this phone changes a meal,
    when the app opens (if the last sync is over 30 minutes old), and from the Sync Skylight button. */
@@ -2093,6 +2158,7 @@ function renderShop(v){
     allb.onclick=function(){if(!confirm("Mark all "+buy.length+" items as bought and add them to the pantry? Use Got less first on anything that came up short."))return;write(buy.reduce(function(pr,x){return pr.then(function(){return boughtJob(x)})},Promise.resolve()))};h.appendChild(allb);
     h.appendChild(el("div","note","After an order: tap Got less on anything the shopper shorted or skipped, then this button for the rest."))}
   v.appendChild(h);
+  var htc=htCard(buy,cw);if(htc)v.appendChild(htc);
   var skc=skyLiveCard();if(skc)v.insertBefore(skc,h);
   if(S.canWrite&&S.db)v.appendChild(extraCard(cw));
   if(S.canWrite&&S.db)v.appendChild(receiptCard(cw,mode));

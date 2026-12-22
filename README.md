@@ -9,3 +9,9 @@ Files: `index.html` (the app), `fm-db.js` (GitHub-backed storage), `sw.js` + `ma
 - **Browser tests** (`npm run test:e2e`): `tests/e2e/` opens the real app in headless Chromium with made-up household data (`fixtures.mjs`) and fake GitHub, Skylight and recipe-import services (`harness.mjs`). Covers the Week tab, the Cook tab list and Tonight shortcut, jump buttons, What can we make?, link and photo import (including errors and one-recipe-per-picture), and when Skylight sync runs. Set `CHROME_PATH` to use an installed Chrome.
 - **GitHub Actions** (`.github/workflows/tests.yml`) runs both on every push.
 - Logic worth testing goes in `core.js` (browser and Node) or `plan.ts` (the Skylight function), not inline in `index.html`. Never put the household's real data in this public repo; add to the fixtures instead.
+
+## Harris Teeter cart (added Dec 22)
+Groceries tab → "Harris Teeter cart" card, backed by the Supabase `kroger` function (source in supabase/functions/kroger) and Kroger's public API (Kroger developer app "walkernullmeals2026"; keys in the function secrets KROGER_CLIENT_ID / KROGER_CLIENT_SECRET).
+- Connect once: the function sends the household to Kroger's sign-in and Kroger redirects back to the function (`https://llxfgkxooclkqaazjqbg.supabase.co/functions/v1/kroger`, the app's registered redirect URI), which keeps the refresh token in `private.kroger_auth` and returns to the app with `?kroger=connected`.
+- Pick the store once (ZIP search, Harris Teeter stores first). Fill my cart: this week's unchecked grocery lines are matched to products at that store (first time by search; afterwards from `settings/kroger.map`, keyed by the line's item name), shown for review with price and quantity (the leading package count of `buy`), then added with Pickup or Delivery. The API can only add to the cart; checkout always happens on harristeeter.com.
+- The card is hidden when the function has no Kroger keys. Test: tests/e2e/kroger.test.mjs.

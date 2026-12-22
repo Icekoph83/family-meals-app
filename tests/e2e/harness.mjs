@@ -11,7 +11,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".png": "image/png", ".json": "application/json", ".webmanifest": "application/json" };
 const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "*" };
 
-export async function startApp({ data, sky = {}, imp = {}, viewport = { width: 420, height: 900 } } = {}) {
+export async function startApp({ data, sky = {}, imp = {}, kr = null, at = "", viewport = { width: 420, height: 900 } } = {}) {
   const server = http.createServer((q, s) => {
     let p = decodeURIComponent(q.url.split("?")[0]);
     if (p.endsWith("/")) p += "index.html";
@@ -24,10 +24,11 @@ export async function startApp({ data, sky = {}, imp = {}, viewport = { width: 4
   const base = `http://127.0.0.1:${server.address().port}/`;
 
   const store = {}; for (const [k, v] of Object.entries(data || {})) store[k] = JSON.stringify(v, null, 1);
-  const calls = { sky: [], imp: [], saves: [] };
+  const calls = { sky: [], imp: [], kr: [], saves: [] };
   const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH, args: ["--no-sandbox"] } : {});
   const ctx = await browser.newContext({ viewport, serviceWorkers: "block" });
-  await ctx.addInitScript(() => { localStorage.setItem("fm:token", "test"); localStorage.setItem("fm:backend", "gh"); localStorage.setItem("fm:who", "jake"); });
+  await ctx.addInitScript(() => { localStorage.setItem("fm:token", "test"); localStorage.setItem("fm:backend", "gh"); localStorage.setItem("fm:who", "jake");
+    localStorage.setItem("fm:pmSnooze", String(Date.now() + 864e5)); }); // the after-8 PM "update the pantry" popup, as if Later was tapped
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -56,6 +57,12 @@ export async function startApp({ data, sky = {}, imp = {}, viewport = { width: 4
       const reply = typeof sky === "function" ? sky(body) : sky[body.action];
       return json(reply?.status || 200, reply?.body || reply || { ok: true });
     }
+    if (u.includes("/functions/v1/kroger")) {
+      const body = JSON.parse(req.postData() || "{}");
+      calls.kr.push(body);
+      const reply = kr ? kr(body, base) : { status: 503, body: { error: "not_configured" } };
+      return json(reply?.status || 200, reply?.body || reply);
+    }
     if (u.includes("/functions/v1/recipe-import")) {
       const body = JSON.parse(req.postData() || "{}");
       calls.imp.push(body);
@@ -65,11 +72,11 @@ export async function startApp({ data, sky = {}, imp = {}, viewport = { width: 4
     return r.fulfill({ status: 404, body: "" });
   });
 
-  await page.goto(base);
+  await page.goto(base + at);
   await page.waitForSelector(".tab");
   await page.waitForTimeout(800);
   return {
-    page, calls, errors,
+    page, calls, errors, base,
     data: (name) => (store[name] ? JSON.parse(store[name]) : null),
     async tab(name) { await page.locator(".tab", { hasText: name }).first().click(); await page.waitForTimeout(400); },
     async close() { await browser.close(); server.close(); },
