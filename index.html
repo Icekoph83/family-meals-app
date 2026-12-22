@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head>
-<meta name="app-v" content="2026-12-22c"><meta charset="utf-8">
+<meta name="app-v" content="2026-12-22d"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#24402F">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -137,6 +137,8 @@ select{font:inherit;font-size:15px;padding:8px;border-radius:10px;border:1px sol
 #ck button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px;cursor:pointer;min-height:44px}
 #ck button.ck-pri{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
 #ck button.ck-rc{display:block;width:100%;text-align:left}
+#ck .ck-quick{border:1.5px solid var(--ink);box-shadow:0 3px 0 var(--ink)}#ck .ck-quick h2{margin:6px 0 2px}
+:root[data-theme="dark"] #ck .ck-quick{border-color:var(--hi);box-shadow:0 3px 0 #1A1219}
 #ck .ck-tabs{display:flex;gap:6px;margin:10px 0}
 #ck .ck-tabs button{flex:1}
 #ck .ck-tabs button.ck-on{background:var(--ckaccbg);border-color:var(--accent);font-weight:600}
@@ -605,6 +607,13 @@ function renderList(){
     var p=ls("cook:"+r.id);if(p&&p.step>0)b.appendChild(el("div","mut","In progress: step "+(p.step+1)+" of "+(r.steps||[]).length));
     if(r.verdict||r.vp)b.appendChild(el("div","mut",vpLine(r)));
     b.onclick=function(){open(r)};app.appendChild(b)};
+  /* One-tap shortcut to what's being cooked: a recipe already in progress, else tonight's dinner, else the next one planned. */
+  (function(){var prog=null;live.forEach(function(r){var p=ls("cook:"+r.id);if(p&&p.step>0&&!prog)prog=r});
+    var r=prog||pickDefault();if(!r)return;var t=todayIso();
+    var lab=prog?"Pick up where you left off":r.date===t?(r.meal==="lunch"?"Lunch today":FMLook.t("tonight","Tonight")):"Next up"+(r.day?": "+r.day:"");
+    var b=el("button","card rc quick");var tl=el("span",null,lab);tl.className="tlabel";b.appendChild(tl);b.appendChild(el("h2",null,r.title));
+    var p=ls("cook:"+r.id);b.appendChild(el("div","mut",prog&&p?"Step "+(p.step+1)+" of "+(r.steps||[]).length+" · tap to continue":[r.time,r.servings].filter(Boolean).join(" · ")));
+    b.setAttribute("aria-label",lab+": "+r.title+". Open recipe");b.onclick=function(){open(r)};app.appendChild(b)})();
   Object.keys(groups).sort().forEach(function(g){var gc=el("div","card");gc.appendChild(el("h2",null,g));groups[g].forEach(function(r){var b=el("button",null,r.title.replace(/\s*\((?:[^)]*breakfast)\)\s*$/i,""));b.style.cssText="display:block;width:100%;text-align:left;margin:6px 0";b.onclick=function(){open(r)};gc.appendChild(b)});app.appendChild(gc)});
   app.appendChild(importCard());
   app.appendChild(canMakeCard(live));
