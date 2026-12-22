@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head>
-<meta name="app-v" content="2026-12-22d"><meta charset="utf-8">
+<meta name="app-v" content="2026-12-22e"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#24402F">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -137,6 +137,7 @@ select{font:inherit;font-size:15px;padding:8px;border-radius:10px;border:1px sol
 #ck button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px;cursor:pointer;min-height:44px}
 #ck button.ck-pri{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
 #ck button.ck-rc{display:block;width:100%;text-align:left}
+#ck .ck-jump{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 2px}#ck .ck-jump button{flex:1;min-width:140px}
 #ck .ck-quick{border:1.5px solid var(--ink);box-shadow:0 3px 0 var(--ink)}#ck .ck-quick h2{margin:6px 0 2px}
 :root[data-theme="dark"] #ck .ck-quick{border-color:var(--hi);box-shadow:0 3px 0 #1A1219}
 #ck .ck-tabs{display:flex;gap:6px;margin:10px 0}
@@ -597,6 +598,9 @@ function renderList(){
   app.textContent="";
   if(!S.loaded){app.appendChild(el("p","mut","Loading recipes…"));return}
   if(S.toast){app.appendChild(el("div","warnbox",S.toast));S.toast=""}
+  if(S.recipes.length){var jr=el("div","row jump");[["Add a recipe","ck-import"],["What can we make?","ck-canmake"]].forEach(function(x){var jb=el("button",null,x[0]);
+    jb.onclick=function(){var t=document.getElementById(x[1]);if(!t)return;var rm=window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches;
+      var top=t.getBoundingClientRect().top+window.scrollY-12;window.scrollTo({top:top,behavior:rm?"auto":"smooth"})};jr.appendChild(jb)});app.appendChild(jr)}
   var otb=otherTimersBox();if(otb)app.appendChild(otb);
   if(!S.recipes.length){var c=el("div","card");c.appendChild(el("p",null,"No recipes loaded yet."));c.appendChild(el("p","mut","Ask Claude to add this week's recipes."));app.appendChild(c);return}
   var live=S.recipes.filter(function(r){return !r.retired}),gone=S.recipes.filter(function(r){return r.retired});
@@ -645,7 +649,7 @@ function impErr(j){var m=IMP_ERR[j&&j.error];if(j&&j._s===413)return "Those pict
   return m||(j&&j._s===0?"Couldn't reach the import service. Check the connection and try again.":"Something went wrong ("+((j&&j.error)||(j&&j._s))+(j&&j.detail?": "+String(j.detail).slice(0,160):"")+").")}
 function impNext(st){st.saving=false;(st.recs||[]).shift();if(st.recs&&st.recs.length){st.rec=st.recs[0]}else{S.imp={mode:st.mode==="photos"?"photos":"url",url:"",text:"",notes:"",err:st.err}}}
 function importCard(){var I=window.FMImport,st=S.imp=S.imp||{mode:"url",url:"",text:"",notes:""};
-  var c=el("div","card");c.appendChild(el("h2",null,"Add a recipe"));
+  var c=el("div","card");c.id="ck-import";c.appendChild(el("h2",null,"Add a recipe"));
   if(!I||!I.ok()){c.appendChild(el("div","mut","Import from a link works when this device is signed in with the GitHub access key."));return c}
   if(st.rec){var r=st.rec,many=(st.recs||[]).length>1;c.appendChild(el("div","mut",(many?"Recipe 1 of "+st.recs.length+". ":"")+"Here's how it came out. Nothing is saved yet."));
     var b=el("div","card");b.appendChild(el("h2",null,r.title));b.appendChild(el("div","mut",[r.time,r.servings,r.cost].filter(Boolean).join(" · ")));
@@ -703,7 +707,7 @@ function shrinkPic(f){return new Promise(function(res){if(!f||!/^image\//.test(f
     var d=cv.toDataURL("image/jpeg",0.85);URL.revokeObjectURL(u);res({type:"image/jpeg",data:d.split(",")[1],url:d})};
   im.onerror=function(){URL.revokeObjectURL(u);res(null)};im.src=u})}
 /* ---- What can we make with what's in the house: saved recipes ranked by how much is on hand ---- */
-function canMakeCard(live){var c=el("div","card");c.appendChild(el("h2",null,"What can we make?"));
+function canMakeCard(live){var c=el("div","card");c.id="ck-canmake";c.appendChild(el("h2",null,"What can we make?"));
   var src=window.FMImport&&window.FMImport.sources?window.FMImport.sources():null;
   if(!src){c.appendChild(el("div","mut","Needs the pantry to be loaded."));return c}
   if(!S.wcm){var b=el("button","pri","Check our recipes against the pantry");b.onclick=function(){S.wcm=true;render()};c.appendChild(b);
