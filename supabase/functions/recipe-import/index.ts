@@ -1,6 +1,6 @@
 // Family Meals: import a recipe from a link (or pasted text) and rewrite it for this household.
 //
-// The app sends a recipe page URL (or the recipe text). This function:
+// The app sends a recipe page URL, pictures of a recipe (screenshots of a post, a recipe card), or the recipe text. This function:
 //   1. reads the page and pulls out the schema.org Recipe data most recipe sites embed for Google
 //      (falls back to the page's plain text when a site has none),
 //   2. reads the household's current rules (people.json, settings.json, equipment.json) from the private
@@ -16,6 +16,13 @@ const DATA_REPO = "Icekoph83/family-meals";
 const ORIGINS = ["https://icekoph83.github.io", "http://localhost:8765", "http://127.0.0.1:8765"];
 const MODEL = Deno.env.get("IMPORT_MODEL") || "claude-sonnet-5-5";
 const MAX_SOURCE_CHARS = 40_000;
+const MAX_IMAGES = 8;
+const MAX_IMAGE_B64 = 3_000_000; // per photo, after the app shrinks it
+const IMG_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+// Social sites (Instagram, Facebook, Threads) show posts only to signed-in people, but they hand the
+// post's caption and cover picture to link-preview bots so shared links look right in chats.
+const PREVIEW_UA = "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)";
+const SOCIAL = /(^|\.)(instagram\.com|facebook\.com|fb\.watch|threads\.net|tiktok\.com|pinterest\.com|pin\.it)$/i;
 const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
 
 function cors(req: Request) {
@@ -75,6 +82,33 @@ export function findRecipe(node: any): any {
   if (t === "Recipe" || (Array.isArray(t) && t.includes("Recipe"))) return node;
   for (const k of ["@graph", "mainEntity", "itemListElement", "item"]) { const f = findRecipe(node[k]); if (f) return f; }
   return null;
+}
+export function meta(html: string, prop: string): string {
+  const q = `(?:"([^"]*)"|'([^']*)')`;
+  const a = new RegExp(`<meta[^>]+(?:property|name)=["']${prop}["'][^>]*content=${q}`, "i").exec(html)
+    || new RegExp(`<meta[^>]+content=${q}[^>]*(?:property|name)=["']${prop}["']`, "i").exec(html);
+  return decode(a?.[1] ?? a?.[2] ?? "");
+}
+function decode(s: string) {
+  return s.replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(+d)).replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
+    .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+}
+function b64(buf: ArrayBuffer) {
+  const u = new Uint8Array(buf); let s = "";
+  for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+async function fetchImage(src: string): Promise<{ type: string; data: string } | null> {
+  const u = safeUrl(src); if (!u) return null;
+  try {
+    const r = await fetch(u, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(15_000) });
+    const t = (r.headers.get("content-type") || "").split(";")[0].trim();
+    if (!r.ok || !IMG_TYPES.includes(t)) return null;
+    const buf = await r.arrayBuffer();
+    if (buf.byteLength > 2_200_000) return null;
+    return { type: t, data: b64(buf) };
+  } catch { return null; }
 }
 export function extract(html: string): { recipe: any; title: string; text: string } {
   let recipe: any = null;
@@ -156,15 +190,18 @@ const TOOL = {
   },
 };
 
-async function askClaude(key: string, household: string, source: string, sourceUrl: string, notes: string) {
-  const user = `Household:\n${household}\n\n${notes ? `Requests from the family for this recipe: ${notes}\n\n` : ""}Source recipe${sourceUrl ? ` (from ${sourceUrl})` : ""}:\n${source}`;
+async function askClaude(key: string, household: string, source: string, sourceUrl: string, notes: string, images: { type: string; data: string }[] = []) {
+  const pics = images.length ? `The recipe is in the ${images.length} attached picture${images.length > 1 ? "s" : ""} (screenshots or photos of a post, card or cookbook page, in order)${source ? ", with this text from the post" : ""}. Read every picture. If amounts are missing, give sensible ones and say so in "changes". If neither the pictures nor the text actually give the ingredients and the method (for example, only a photo of the finished dish), return title "NO_RECIPE" with empty ingredients and steps. Never invent a recipe from how a dish looks.\n\n` : "";
+  const user = `Household:\n${household}\n\n${notes ? `Requests from the family for this recipe: ${notes}\n\n` : ""}${pics}Source recipe${sourceUrl ? ` (from ${sourceUrl})` : ""}:\n${source || "(see pictures)"}`;
+  const content: any[] = images.map((im) => ({ type: "image", source: { type: "base64", media_type: im.type, data: im.data } }));
+  content.push({ type: "text", text: user });
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
     body: JSON.stringify({
       model: MODEL, max_tokens: 8000, system: RULES,
       tools: [TOOL], tool_choice: { type: "tool", name: "save_recipe" },
-      messages: [{ role: "user", content: user }],
+      messages: [{ role: "user", content }],
     }),
   });
   const j = await r.json().catch(() => ({}));
@@ -188,21 +225,40 @@ Deno.serve(async (req) => {
 
   const notes = String(b.notes || "").slice(0, 600);
   let source = "", sourceUrl = "", pageTitle = "", how = "text";
-  if (b.url) {
+  let images: { type: string; data: string }[] = [];
+  if (Array.isArray(b.images) && b.images.length) {
+    if (b.images.length > MAX_IMAGES) return json(req, 400, { error: "too_many_photos" });
+    for (const im of b.images) {
+      const t = String(im?.type || ""), d = String(im?.data || "");
+      if (!IMG_TYPES.includes(t) || !d || d.length > MAX_IMAGE_B64 || !/^[A-Za-z0-9+/=]+$/.test(d)) return json(req, 400, { error: "bad_photo" });
+      images.push({ type: t, data: d });
+    }
+    source = String(b.text || "").slice(0, MAX_SOURCE_CHARS); how = "photos";
+  } else if (b.url) {
     const u = safeUrl(String(b.url).trim());
     if (!u) return json(req, 400, { error: "bad_url" });
     sourceUrl = u.toString();
+    const social = SOCIAL.test(u.hostname);
     let html = "";
     try {
-      const pr = await fetch(u, { headers: { "User-Agent": UA, Accept: "text/html,application/xhtml+xml", "Accept-Language": "en-US,en;q=0.9" }, redirect: "follow", signal: AbortSignal.timeout(20_000) });
+      const pr = await fetch(u, { headers: { "User-Agent": social ? PREVIEW_UA : UA, Accept: "text/html,application/xhtml+xml", "Accept-Language": "en-US,en;q=0.9" }, redirect: "follow", signal: AbortSignal.timeout(20_000) });
       if (!pr.ok) return json(req, 422, { error: "page_blocked", status: pr.status });
       html = (await pr.text()).slice(0, 3_000_000);
     } catch { return json(req, 422, { error: "page_unreachable" }); }
     const x = extract(html);
     pageTitle = x.title;
     if (x.recipe) { source = slim(x.recipe); how = "recipe-data"; }
-    else if (x.text.length > 300) { source = x.text; how = "page-text"; }
-    else return json(req, 422, { error: "no_recipe_found" });
+    else if (!social && x.text.length > 300) { source = x.text; how = "page-text"; }
+    else {
+      // A social post (or a page with no recipe text): use its caption and cover picture if it shares them.
+      const cap = meta(html, "og:description") || meta(html, "description");
+      const img = meta(html, "og:image");
+      pageTitle = meta(html, "og:title") || pageTitle;
+      const pic = img ? await fetchImage(img) : null;
+      if (pic) images = [pic];
+      if (cap.length > 40 || pic) { source = cap; how = "post-preview"; }
+      else return json(req, 422, { error: social ? "social_post" : "no_recipe_found" });
+    }
   } else if (b.text) {
     source = String(b.text).slice(0, MAX_SOURCE_CHARS);
     if (source.trim().length < 80) return json(req, 400, { error: "too_short" });
@@ -212,10 +268,13 @@ Deno.serve(async (req) => {
     repoJson(tok, "data/people.json"), repoJson(tok, "data/settings.json"), repoJson(tok, "data/equipment.json"),
   ]);
   try {
-    const out = await askClaude(key, householdText(people, settings, equipment), source, sourceUrl, notes);
+    const out = await askClaude(key, householdText(people, settings, equipment), source, sourceUrl, notes, images);
     const rec = out.recipe;
+    if (rec.title === "NO_RECIPE" || !(rec.ingredients || []).length) {
+      return json(req, 422, { error: how === "photos" ? "no_recipe_in_photos" : how === "post-preview" ? "social_post" : "no_recipe_found" });
+    }
     if (sourceUrl) rec.source = `Adapted from ${pageTitle || new URL(sourceUrl).hostname} ${sourceUrl}`;
-    rec.imported = { at: Date.now(), from: sourceUrl || "pasted text", how, model: MODEL };
+    rec.imported = { at: Date.now(), from: sourceUrl || (how === "photos" ? "photos" : "pasted text"), how, model: MODEL };
     return json(req, 200, { ok: true, recipe: rec, usage: out.usage });
   } catch (e: any) {
     const st = e?.status || 500;
