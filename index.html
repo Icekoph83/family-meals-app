@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head>
-<meta name="app-v" content="2026-12-22f"><meta charset="utf-8">
+<meta name="app-v" content="2026-12-22g"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#24402F">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -696,7 +696,7 @@ function importCard(){var I=window.FMImport,st=S.imp=S.imp||{mode:"url",url:"",t
     jobs.forEach(function(b){b.notes=st.notes});
     st.busy=true;st.err="";st.recs=[];var fails=[],n=0;
     var next=function(){if(n>=jobs.length){st.busy=false;st.prog="";
-        if(st.recs.length){st.rec=st.recs[0];st.pics=[]}if(fails.length)st.err=fails.join(" ")
+        if(st.recs.length){st.rec=st.recs[0];st.pics=[]}if(fails.length){var u=fails.map(function(f){return f.replace(/^Picture \d+: /,"")});st.err=u.every(function(x){return x===u[0]})&&fails.length>1?"Every picture failed: "+u[0]:fails.join(" ")}
         render();return}
       var k=n++;if(jobs.length>1)st.prog="Reading picture "+(k+1)+" of "+jobs.length+"…";render();
       I.run(jobs[k]).then(function(j){if(j&&j.ok&&j.recipe)st.recs.push(j.recipe);

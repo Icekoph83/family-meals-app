@@ -161,7 +161,8 @@ const RULES = `You adapt recipes for one family's meal-planning app in Bowie, Ma
 - Steps: short imperative titles, one action per step, a timer in seconds for anything timed, "uses" listing the ingredient ids used in that step, and a "check" for doneness or safety where it matters. Put chopping/measuring in "prep". Keep the step order the source tested.
 - Cost: estimate the whole recipe at typical Maryland grocery prices (Harris Teeter) and write "~$14 ($3.50/serving)".
 - Time: "Total N min · Prep N · Active N · Passive N", honest, including about 10 minutes of padding for prep where it fits.
-- Never copy the source's wording; write the steps in your own words.`;
+- Never copy the source's wording; write the steps in your own words.
+- Always answer by calling the save_recipe tool exactly once, with no other text.`;
 
 const TOOL = {
   name: "save_recipe",
@@ -200,7 +201,7 @@ async function askClaude(key: string, household: string, source: string, sourceU
     headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
     body: JSON.stringify({
       model: MODEL, max_tokens: 8000, system: RULES,
-      tools: [TOOL], tool_choice: { type: "tool", name: "save_recipe" },
+      tools: [TOOL], tool_choice: { type: "auto" }, // newer models don't accept a forced tool; RULES says to always call it
       messages: [{ role: "user", content }],
     }),
   });
