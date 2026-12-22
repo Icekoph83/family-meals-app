@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head>
-<meta name="app-v" content="2026-12-22e"><meta charset="utf-8">
+<meta name="app-v" content="2026-12-22f"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#24402F">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -137,6 +137,7 @@ select{font:inherit;font-size:15px;padding:8px;border-radius:10px;border:1px sol
 #ck button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px;cursor:pointer;min-height:44px}
 #ck button.ck-pri{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
 #ck button.ck-rc{display:block;width:100%;text-align:left}
+#ck .ck-imptabs{display:flex;gap:8px;flex-wrap:nowrap;margin:6px 0 4px}#ck .ck-imptabs button{flex:1;display:flex;align-items:center;justify-content:center;padding:10px 0;min-height:46px}#ck .ck-imptabs svg{display:block}
 #ck .ck-jump{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 2px}#ck .ck-jump button{flex:1;min-width:140px}
 #ck .ck-quick{border:1.5px solid var(--ink);box-shadow:0 3px 0 var(--ink)}#ck .ck-quick h2{margin:6px 0 2px}
 :root[data-theme="dark"] #ck .ck-quick{border-color:var(--hi);box-shadow:0 3px 0 #1A1219}
@@ -662,9 +663,17 @@ function importCard(){var I=window.FMImport,st=S.imp=S.imp||{mode:"url",url:"",t
     sv.onclick=function(){st.saving=true;render();I.save(r).then(function(id){S.toast="Saved \u201c"+r.title+"\u201d to your recipes. Ask for it when planning a week, or swap it into a night.";impNext(st);render()}).catch(function(){st.saving=false;st.err="Couldn't save it. Try again.";render()})};
     var ds=el("button",null,"Discard");ds.onclick=function(){impNext(st);render()};row.appendChild(sv);row.appendChild(ds);c.appendChild(row);
     if(st.err)c.appendChild(el("div","warnbox",st.err));return c}
-  var tabs=el("div","row");[["url","From a link"],["photos","From photos"],["text","Paste the recipe text"]].forEach(function(x){var t=el("button",st.mode===x[0]?"pri":null,x[1]);t.onclick=function(){st.mode=x[0];st.err="";render()};tabs.appendChild(t)});c.appendChild(tabs);
+  var IC={url:'<path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2"/>',
+    photos:'<rect x="3" y="6" width="18" height="14" rx="3"/><path d="M8.5 6l1.5-2.5h4L15.5 6"/><circle cx="12" cy="13" r="3.6"/>',
+    text:'<path d="M5 6h14M5 10.5h14M5 15h9M5 19.5h6"/>'};
+  var tabs=el("div","row imptabs");tabs.setAttribute("role","group");tabs.setAttribute("aria-label","Import from");
+  [["url","From a link"],["photos","From photos"],["text","Paste the recipe text"]].forEach(function(x){var on=st.mode===x[0];var t=el("button",on?"pri":null);
+    t.innerHTML='<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+IC[x[0]]+'</svg>';
+    t.setAttribute("aria-label",x[1]);t.title=x[1];t.setAttribute("aria-pressed",on?"true":"false");
+    t.onclick=function(){st.mode=x[0];st.err="";render()};tabs.appendChild(t)});c.appendChild(tabs);
+  c.appendChild(el("div","mut",{url:"Paste a link to a recipe page or post.",photos:"Screenshots of the recipe slides, a recipe card, or a cookbook page. Up to 8, in order.",text:"Paste the ingredients and steps."}[st.mode]));
   st.pics=st.pics||[];
-  if(st.mode==="photos"){var pc=el("div","mut","Screenshots of the recipe slides, a recipe card, or a cookbook page. Up to 8, in order.");c.appendChild(pc);
+  if(st.mode==="photos"){
     var th=el("div","row");th.style.cssText="flex-wrap:wrap;gap:6px;margin:8px 0";
     st.pics.forEach(function(p,i){var w=el("div");w.style.cssText="position:relative";var im=document.createElement("img");im.src=p.url;im.alt="Recipe picture "+(i+1);im.style.cssText="width:72px;height:72px;object-fit:cover;border-radius:8px;border:1px solid var(--line)";
       var x=el("button",null,"\u00d7");x.setAttribute("aria-label","Remove picture "+(i+1));x.style.cssText="position:absolute;top:-6px;right:-6px;padding:0 7px;border-radius:99px;min-height:0";x.onclick=function(){st.pics.splice(i,1);render()};w.appendChild(im);w.appendChild(x);th.appendChild(w)});
