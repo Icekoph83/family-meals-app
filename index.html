@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head>
-<meta name="app-v" content="2026-12-22b"><meta charset="utf-8">
+<meta name="app-v" content="2026-12-22c"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#24402F">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -861,7 +861,7 @@ function pickDefault(){var iso=todayIso(),pick=null;S.recipes.forEach(function(r
   if(!pick){var best=null;S.recipes.forEach(function(r){if(!r.retired&&r.date&&r.date>=iso&&(!best||r.date<best.date))best=r});pick=best}return pick}
 window.CookTab={
   mount:function(c){var w=document.createElement("div");w.id="ck";c.appendChild(w);app=w;
-    if(!S.auto&&S.recipes.length){S.auto=true;var q="";try{q=location.hash+location.search}catch(e){}var pick=null;S.recipes.forEach(function(r){if(q&&q.indexOf(r.id)>=0)pick=r});if(!pick&&!S.cur)pick=pickDefault();if(pick){open(pick);return}}
+    if(!S.auto&&S.recipes.length){S.auto=true;var q="";try{q=location.hash+location.search}catch(e){}var pick=null;S.recipes.forEach(function(r){if(q&&q.indexOf(r.id)>=0)pick=r});if(pick){open(pick);return}} /* only a link naming a recipe opens one; otherwise show the list */
     render()},
   unmount:function(){app=null},
   setRecipes:function(list){var t=todayIso();S.recipes=list.slice().sort(function(a,b){var ua=(a.date||"")>=t,ub=(b.date||"")>=t;if(ua!==ub)return ua?-1:1;if(ua)return (a.date||"").localeCompare(b.date||"");return (b.date||"").localeCompare(a.date||"")});S.loaded=true;if(S.cur){var f=byId(S.cur.id);if(f)S.cur=f}},
