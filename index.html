@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head>
-<meta name="app-v" content="2026-12-22o"><meta charset="utf-8">
+<meta name="app-v" content="2026-12-23a"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#24402F">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2216,10 +2216,31 @@ function receiptPut(key,file){return new Promise(function(res,rej){var rd=new Fi
   var b64=cv.toDataURL("image/jpeg",0.72).split(",")[1],path=phFile(key);
   if(window.FMPH){window.FMPH.put(key,b64).then(res).catch(rej);return}
   fetch("https://api.github.com/repos/"+PH_REPO+"/contents/"+path,{method:"PUT",headers:Object.assign({"Content-Type":"application/json"},phHdr(false)),body:JSON.stringify({message:"Receipt: "+key,content:b64})}).then(function(r){if(!r.ok)throw new Error("save "+r.status);res(path)}).catch(rej)};im.src=rd.result};rd.readAsDataURL(file)})}
+/* Receipts are read right away by the `receipt` Supabase function (Claude API) instead of the hourly check.
+   It also turns forwarded receipt emails into receipts. A receipt left pending (app closed mid-read, Claude busy)
+   is retried when the app next opens; the hourly check is only a backup. */
+var RC_FN="https://llxfgkxooclkqaazjqbg.supabase.co/functions/v1/receipt";
+function rcCall(body){return fetch(RC_FN,{method:"POST",headers:{"content-type":"application/json","x-gh-token":phTok()},body:JSON.stringify(body)})
+  .then(function(r){return r.json().catch(function(){return {}}).then(function(j){j._s=r.status;return j})}).catch(function(){return {_s:0}})}
+function rcRead(id){if(!phTok()||window.FM_BACKEND!=="gh")return Promise.resolve(null);S.rcRun=S.rcRun||{};if(S.rcRun[id])return S.rcRun[id];
+  S.rcMsg="";render();
+  var pr=rcCall({action:"process",id:id}).then(function(j){delete S.rcRun[id];
+    if(j.ok)S.rcMsg=j.status==="done"?"Receipt read: "+(j.result||"done")+" The list and pantry are updated.":j.status==="ignored"?"That wasn't a grocery receipt: "+(j.result||""):"Couldn't use that receipt: "+(j.result||"");
+    else if(j.error==="working")S.rcMsg="";
+    else S.rcMsg=(j.error==="no_credit"?"The Claude API account is out of credit, so the receipt is waiting. ":j.error==="busy"?"Claude is busy right now. ":"Couldn't read the receipt just now. ")+"It'll be tried again the next time the app opens.";
+    if(window.FM&&FM.refresh)FM.refresh();render();return j});
+  S.rcRun[id]=pr;render();return pr}
+function rcBoot(){if(S.rcBooted||!phTok()||window.FM_BACKEND!=="gh"||!S.reqs)return;S.rcBooted=true;
+  (S.reqs||[]).filter(function(x){return x.type==="receipt"&&(x.status==="pending"||x.status==="working")&&Date.now()-(x.ts||0)>20e3}).slice(0,3).forEach(function(x){rcRead(x.id)});
+  rcCall({action:"inbox"}).then(function(j){if(j.ok&&(j.processed||[]).length){var d=j.processed.filter(function(p){return p.status==="done"});if(d.length)S.rcMsg="Emailed receipt read: "+d.map(function(p){return p.result}).join(" ");if(window.FM&&FM.refresh)FM.refresh();render()}})}
 function receiptCard(cw,mode){var R=S.rc||(S.rc={text:"",files:[],busy:false,err:"",open:false});var c=el("div","card");c.appendChild(el("div","day","Receipt"));
   var pend=(S.reqs||[]).some(function(x){return x.type==="receipt"&&x.status==="pending"});
   c.appendChild(el("div","note",mode==="instacart"?"When the Instacart order arrives, send the receipt here. Claude checks it against this list, adds what arrived to the pantry, and adjusts recipes for anything short or swapped.":"Send a store or Instacart receipt and Claude checks it against this list, adds what you bought to the pantry, and flags anything missing."));
-  if(pend){c.appendChild(el("div","status","Receipt sent. Claude reads it at the next hourly check."));return c}
+  var running=Object.keys(S.rcRun||{}).length>0;
+  if(running){c.appendChild(el("div","status","Claude is reading the receipt and checking it against the list. This takes about a minute."));return c}
+  if(S.rcMsg){var m=el("div","status",S.rcMsg);c.appendChild(m);var ok=el("button","b sm","OK");ok.style.marginTop="6px";ok.onclick=function(){S.rcMsg="";render()};c.appendChild(ok)}
+  if(pend){var pq=(S.reqs||[]).filter(function(x){return x.type==="receipt"&&(x.status==="pending"||x.status==="working")})[0];
+    var rb=el("button","b","Read it now");rb.style.marginTop="8px";rb.onclick=function(){rcRead(pq.id)};c.appendChild(el("div","note","A receipt is waiting to be read."));c.appendChild(rb);return c}
   if(!R.open){var ob=el("button","b"+(mode==="instacart"?" p":""),"Add a receipt");ob.style.marginTop="8px";ob.disabled=!S.canWrite||!S.db;ob.onclick=function(){R.open=true;render()};c.appendChild(ob);return c}
   var fi=el("input");fi.type="file";fi.accept="image/*";fi.multiple=true;fi.style.display="none";fi.onchange=function(){for(var i=0;i<fi.files.length&&R.files.length<6;i++)R.files.push(fi.files[i]);render()};c.appendChild(fi);
   var pb=el("button","b","Add screenshots or photos"+(R.files.length?" ("+R.files.length+" added)":""));pb.style.marginTop="8px";pb.disabled=R.busy||R.files.length>=6;pb.onclick=function(){fi.click()};c.appendChild(pb);
@@ -2231,7 +2252,7 @@ function receiptCard(cw,mode){var R=S.rc||(S.rc={text:"",files:[],busy:false,err
   sb.onclick=function(){if(!R.files.length&&!R.text.trim()){R.err="Add at least one image or paste the receipt text.";render();return}
     R.busy=true;R.err="";render();var id=Date.now().toString(36);
     R.files.reduce(function(pr,f,i){return pr.then(function(a){return receiptPut("receipt_"+id+"_"+(i+1),f).then(function(p){a.push(p);return a})})},Promise.resolve([])).then(function(paths){
-      return sendReq("receipt","Check the receipt against the list",{week:cw,files:paths,text:R.text.trim().slice(0,12000)})}).then(function(){S.rc=null;render()}).catch(function(e){R.busy=false;R.err="Could not send the receipt ("+((e&&e.message)||"error")+"). Check your connection and try again.";render()})};
+      return sendReq("receipt","Check the receipt against the list",{week:cw,files:paths,text:R.text.trim().slice(0,12000)})}).then(function(ref){S.rc=null;if(ref&&ref.id)rcRead(ref.id);render()}).catch(function(e){R.busy=false;R.err="Could not send the receipt ("+((e&&e.message)||"error")+"). Check your connection and try again.";render()})};
   c.appendChild(sb);return c}
 function shopCount(x){var m=/^\s*(\d+)\s/.exec(String(x.buy||""));return m?Math.max(1,Math.min(12,+m[1])):1}
 function boughtJob(x,k){var norm=function(t){return String(t||"").toLowerCase().replace(/\s+/g," ").trim()};var nm=String(x.name||x.buy||"").trim();
@@ -2332,7 +2353,7 @@ function init(){
       render();
     },function(){S.recipes=[];render()});
     S.db.collection("feedback").orderBy("ts").onSnapshot(function(s){S.fbs=s.docs.map(function(d){return Object.assign({},d.data(),{id:d.id})});var ids={};S.fbs.forEach(function(m){if(m.by)ids[m.by]=1});resolve(ids);render()},function(){S.fbs=[]});
-    S.db.collection("requests").orderBy("ts").onSnapshot(function(s){S.reqs=s.docs.map(function(d){return Object.assign({},d.data(),{id:d.id})});render()},function(){S.reqs=[]});
+    S.db.collection("requests").orderBy("ts").onSnapshot(function(s){S.reqs=s.docs.map(function(d){return Object.assign({},d.data(),{id:d.id})});if(!S.rcBooted)setTimeout(rcBoot,3000);render()},function(){S.reqs=[]});
     S.db.collection("chat").orderBy("ts").limit(50).onSnapshot(function(s){
       S.chat=s.docs.map(function(d){return d.data()});var ids={};S.chat.forEach(function(m){if(m.by)ids[m.by]=1});resolve(ids);render();
     },function(){});

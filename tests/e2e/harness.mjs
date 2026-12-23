@@ -11,7 +11,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".png": "image/png", ".json": "application/json", ".webmanifest": "application/json" };
 const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "*" };
 
-export async function startApp({ data, sky = {}, imp = {}, kr = null, at = "", viewport = { width: 420, height: 900 } } = {}) {
+export async function startApp({ data, sky = {}, imp = {}, kr = null, rc = null, at = "", viewport = { width: 420, height: 900 } } = {}) {
   const server = http.createServer((q, s) => {
     let p = decodeURIComponent(q.url.split("?")[0]);
     if (p.endsWith("/")) p += "index.html";
@@ -24,7 +24,7 @@ export async function startApp({ data, sky = {}, imp = {}, kr = null, at = "", v
   const base = `http://127.0.0.1:${server.address().port}/`;
 
   const store = {}; for (const [k, v] of Object.entries(data || {})) store[k] = JSON.stringify(v, null, 1);
-  const calls = { sky: [], imp: [], kr: [], saves: [] };
+  const calls = { sky: [], imp: [], kr: [], rc: [], photos: [], saves: [] };
   const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH, args: ["--no-sandbox"] } : {});
   const ctx = await browser.newContext({ viewport, serviceWorkers: "block" });
   await ctx.addInitScript(() => { localStorage.setItem("fm:token", "test"); localStorage.setItem("fm:backend", "gh"); localStorage.setItem("fm:who", "jake");
@@ -40,6 +40,7 @@ export async function startApp({ data, sky = {}, imp = {}, kr = null, at = "", v
     if (req.method() === "OPTIONS") return r.fulfill({ status: 204, headers: CORS });
     const json = (status, body) => r.fulfill({ status, contentType: "application/json", headers: CORS, body: JSON.stringify(body) });
     if (u.includes("api.github.com")) {
+      if (/contents\/photos\//.test(u) && req.method() === "PUT") { calls.photos.push(u.split("/contents/")[1]); return json(201, { content: { sha: "p" } }); }
       const m = /contents\/data\/([a-z]+)\.json/.exec(u);
       if (!m) return json(u.includes("/contents/") ? 404 : 200, u.includes("/contents/") ? {} : { permissions: { push: true } });
       if (req.method() === "PUT") {
@@ -57,17 +58,24 @@ export async function startApp({ data, sky = {}, imp = {}, kr = null, at = "", v
       const reply = typeof sky === "function" ? sky(body) : sky[body.action];
       return json(reply?.status || 200, reply?.body || reply || { ok: true });
     }
+    if (u.includes("/functions/v1/receipt")) {
+      const body = JSON.parse(req.postData() || "{}");
+      calls.rc.push(body);
+      const reply = rc ? rc(body, store) : (body.action === "inbox" ? { ok: true, processed: [] } : { status: 502, body: { error: "failed" } });
+      if (reply?.delay) await new Promise((z) => setTimeout(z, reply.delay));
+      return json(typeof reply?.status === "number" ? reply.status : 200, typeof reply?.status === "number" && reply.body ? reply.body : reply);
+    }
     if (u.includes("/functions/v1/kroger")) {
       const body = JSON.parse(req.postData() || "{}");
       calls.kr.push(body);
       const reply = kr ? kr(body, base) : { status: 503, body: { error: "not_configured" } };
-      return json(reply?.status || 200, reply?.body || reply);
+      return json(typeof reply?.status === "number" ? reply.status : 200, typeof reply?.status === "number" && reply.body ? reply.body : reply);
     }
     if (u.includes("/functions/v1/recipe-import")) {
       const body = JSON.parse(req.postData() || "{}");
       calls.imp.push(body);
       const reply = typeof imp === "function" ? imp(body, calls.imp.length) : imp;
-      return json(reply?.status || 200, reply?.body || reply);
+      return json(typeof reply?.status === "number" ? reply.status : 200, typeof reply?.status === "number" && reply.body ? reply.body : reply);
     }
     return r.fulfill({ status: 404, body: "" });
   });
