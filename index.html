@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head>
-<meta name="app-v" content="2026-12-23a"><meta charset="utf-8">
+<meta name="app-v" content="2026-12-24a"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#24402F">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2211,7 +2211,17 @@ function renderShop(v){
   var est=S.meals?planMeals().filter(function(m){return m.kind==="dinner"&&m.cost}).map(function(m){var t=m.title.length>44?m.title.slice(0,42).replace(/\s+\S*$/,"")+"…":m.title;return (DAYS[m.day]||m.day||"").slice(0,3)+" · "+t+": "+m.cost}):[];
   if(est.length){var ec=el("div","card");ec.appendChild(el("div","day","Estimated meal costs"));est.forEach(function(t){ec.appendChild(el("div","note",t))});ec.appendChild(el("div","note","Per-item prices will fill in from the receipt."));v.appendChild(ec)}
 }
-function receiptPut(key,file){return new Promise(function(res,rej){var rd=new FileReader();rd.onerror=function(){rej(new Error("read"))};rd.onload=function(){var im=new Image();im.onerror=function(){rej(new Error("image"))};im.onload=function(){
+function rcKind(f){var n=String(f&&f.name||"").toLowerCase(),t=String(f&&f.type||"");if(t==="application/pdf"||/\.pdf$/.test(n))return "pdf";if(/^image\//.test(t)||/\.(jpe?g|png|gif|webp|heic|heif)$/.test(n))return "image";if(/^text\//.test(t)||/\.(txt|eml|html?|csv|md)$/.test(n)||t==="message/rfc822")return "text";return ""}
+var RC_PDF_MAX=10*1024*1024;
+/* Text-type files (a saved receipt email, .txt, .html, .csv) go into the text box, with HTML tags stripped. */
+function rcText(f){return new Promise(function(res,rej){var rd=new FileReader();rd.onerror=function(){rej(new Error("read"))};rd.onload=function(){var t=String(rd.result||"");
+  if(/<(html|body|table|div|td)[\s>]/i.test(t)){t=t.replace(/<(script|style)[\s\S]*?<\/\1>/gi," ").replace(/<br\s*\/?>|<\/(p|div|tr|li|h\d)>/gi,"\n").replace(/<[^>]+>/g," ").replace(/&nbsp;/g," ").replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&#39;|&apos;/g,"'").replace(/&quot;/g,'"').replace(/&#(\d+);/g,function(m,d){return String.fromCharCode(+d)})}
+  res(t.replace(/=\r?\n/g,"").replace(/[ \t]+/g," ").replace(/\n\s*\n+/g,"\n").trim())};rd.readAsText(f)})}
+/* A PDF is stored as-is next to the photos (photos/receipt_<id>_<n>.pdf) for the receipt function to hand to Claude. */
+function receiptPutPdf(key,file){return new Promise(function(res,rej){if(file.size>RC_PDF_MAX){rej(new Error("PDF over 10 MB"));return}var rd=new FileReader();rd.onerror=function(){rej(new Error("read"))};rd.onload=function(){
+  var b64=String(rd.result).split(",")[1]||"",path=phFile(key).replace(/\.jpg$/,".pdf");
+  fetch("https://api.github.com/repos/"+PH_REPO+"/contents/"+path,{method:"PUT",headers:Object.assign({"Content-Type":"application/json"},phHdr(false)),body:JSON.stringify({message:"Receipt: "+key,content:b64})}).then(function(r){if(!r.ok)throw new Error("save "+r.status);res(path)}).catch(rej)};rd.readAsDataURL(file)})}
+function receiptPut(key,file){if(rcKind(file)==="pdf")return receiptPutPdf(key,file);return new Promise(function(res,rej){var rd=new FileReader();rd.onerror=function(){rej(new Error("read"))};rd.onload=function(){var im=new Image();im.onerror=function(){rej(new Error("image"))};im.onload=function(){
   var sc=Math.min(1,1500/im.width),cv=document.createElement("canvas");cv.width=Math.round(im.width*sc);cv.height=Math.round(im.height*sc);cv.getContext("2d").drawImage(im,0,0,cv.width,cv.height);
   var b64=cv.toDataURL("image/jpeg",0.72).split(",")[1],path=phFile(key);
   if(window.FMPH){window.FMPH.put(key,b64).then(res).catch(rej);return}
@@ -2242,14 +2252,18 @@ function receiptCard(cw,mode){var R=S.rc||(S.rc={text:"",files:[],busy:false,err
   if(pend){var pq=(S.reqs||[]).filter(function(x){return x.type==="receipt"&&(x.status==="pending"||x.status==="working")})[0];
     var rb=el("button","b","Read it now");rb.style.marginTop="8px";rb.onclick=function(){rcRead(pq.id)};c.appendChild(el("div","note","A receipt is waiting to be read."));c.appendChild(rb);return c}
   if(!R.open){var ob=el("button","b"+(mode==="instacart"?" p":""),"Add a receipt");ob.style.marginTop="8px";ob.disabled=!S.canWrite||!S.db;ob.onclick=function(){R.open=true;render()};c.appendChild(ob);return c}
-  var fi=el("input");fi.type="file";fi.accept="image/*";fi.multiple=true;fi.style.display="none";fi.onchange=function(){for(var i=0;i<fi.files.length&&R.files.length<6;i++)R.files.push(fi.files[i]);render()};c.appendChild(fi);
-  var pb=el("button","b","Add screenshots or photos"+(R.files.length?" ("+R.files.length+" added)":""));pb.style.marginTop="8px";pb.disabled=R.busy||R.files.length>=6;pb.onclick=function(){fi.click()};c.appendChild(pb);
+  var fi=el("input");fi.type="file";fi.accept="image/*,application/pdf,.pdf,text/plain,.txt,.eml,.html,.htm,.csv,message/rfc822";fi.multiple=true;fi.style.display="none";
+  fi.onchange=function(){var fs=[].slice.call(fi.files||[]),bad=[],big=[],txt=[],msg=[];R.err="";
+    fs.forEach(function(f){var k=rcKind(f);if(!k)bad.push(f.name);else if(k==="text")txt.push(f);else if(k==="pdf"&&f.size>RC_PDF_MAX)big.push(f.name);else if(R.files.length<6)R.files.push(f)});
+    if(bad.length)msg.push("Can't read "+bad.join(", ")+". Use a picture, a PDF, or a text or email file.");if(big.length)msg.push(big.join(", ")+" is over 10 MB.");
+    Promise.all(txt.map(rcText)).then(function(a){a.forEach(function(t){if(t)R.text=((R.text?R.text+"\n\n":"")+t).slice(0,12000)})}).catch(function(){msg.push("One of the text files couldn't be read.")}).then(function(){R.err=msg.join(" ");fi.value="";render()})};c.appendChild(fi);
+  var pb=el("button","b","Add photos, PDFs or files"+(R.files.length?" ("+R.files.length+" added)":""));pb.style.marginTop="8px";pb.disabled=R.busy||R.files.length>=6;pb.onclick=function(){fi.click()};c.appendChild(pb);
   if(R.files.length){var cl=el("button","b","Clear");cl.style.margin="8px 0 0 8px";cl.disabled=R.busy;cl.onclick=function(){R.files=[];render()};c.appendChild(cl)}
-  c.appendChild(el("div","note","In the Instacart app, open the order and screenshot the whole item list, including Refunded and Replaced. Up to 6 images. Or paste the text of the receipt email below."));
+  c.appendChild(el("div","note","In the Instacart app, open the order and screenshot the whole item list, including Refunded and Replaced. Up to 6 pictures or PDFs (a store's emailed or downloaded PDF receipt works). A saved receipt email or text file fills in the box below, or paste the text there."));
   var ta=el("textarea");ta.rows=4;ta.placeholder="Paste receipt text (optional)";ta.value=R.text;ta.oninput=function(){R.text=ta.value};c.appendChild(ta);
   if(R.err)c.appendChild(el("div","status",R.err));
   var sb=el("button","b p",R.busy?"Sending…":"Send to Claude");sb.style.marginTop="8px";sb.disabled=R.busy;
-  sb.onclick=function(){if(!R.files.length&&!R.text.trim()){R.err="Add at least one image or paste the receipt text.";render();return}
+  sb.onclick=function(){if(!R.files.length&&!R.text.trim()){R.err="Add a picture or PDF, or paste the receipt text.";render();return}
     R.busy=true;R.err="";render();var id=Date.now().toString(36);
     R.files.reduce(function(pr,f,i){return pr.then(function(a){return receiptPut("receipt_"+id+"_"+(i+1),f).then(function(p){a.push(p);return a})})},Promise.resolve([])).then(function(paths){
       return sendReq("receipt","Check the receipt against the list",{week:cw,files:paths,text:R.text.trim().slice(0,12000)})}).then(function(ref){S.rc=null;if(ref&&ref.id)rcRead(ref.id);render()}).catch(function(e){R.busy=false;R.err="Could not send the receipt ("+((e&&e.message)||"error")+"). Check your connection and try again.";render()})};

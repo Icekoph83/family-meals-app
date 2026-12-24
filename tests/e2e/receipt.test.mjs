@@ -58,3 +58,33 @@ test("if Claude can't read it now, the receipt waits with a Read it now button",
     assert.match(t, /Read it now/);
   } finally { await app.close(); }
 });
+
+test("a PDF receipt is saved as a PDF, a saved email fills the text box, and other files are refused", async () => {
+  const app = await startApp({ data: withList(), rc: (b) => b.action === "process" ? { ok: true, status: "done", result: "1 matched." } : { ok: true, processed: [] } });
+  try {
+    await app.tab("Groceries");
+    const c = receiptCard(app.page);
+    await c.locator("button", { hasText: "Add a receipt" }).click();
+    await c.locator("input[type=file]").setInputFiles([
+      { name: "order.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n% fake receipt\n%%EOF\n") },
+      { name: "receipt.html", mimeType: "text/html", buffer: Buffer.from("<html><body><table><tr><td>Black beans 15 oz</td><td>$1.29</td></tr></table></body></html>") },
+      { name: "list.docx", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", buffer: Buffer.from("PK") },
+    ]);
+    await app.page.waitForTimeout(300);
+    const card = receiptCard(app.page);
+    assert.match(await text(card), /Can't read list\.docx/);
+    assert.match(await text(card), /\(1 added\)/);
+    const ta = await card.locator("textarea").inputValue();
+    assert.match(ta, /Black beans 15 oz/);
+    assert.doesNotMatch(ta, /<td>/);
+    await card.locator("button", { hasText: "Send to Claude" }).click();
+    await app.page.waitForTimeout(1200);
+    assert.equal(app.calls.photos.length, 1);
+    assert.match(app.calls.photos[0], /^photos\/receipt_[a-z0-9]+_1\.pdf$/);
+    const proc = app.calls.rc.find((b) => b.action === "process");
+    const rq = app.data("requests")[proc.id];
+    assert.deepEqual(rq.payload.files, [app.calls.photos[0]]);
+    assert.match(rq.payload.text, /Black beans 15 oz \$1\.29/);
+    assert.deepEqual(app.errors, []);
+  } finally { await app.close(); }
+});
