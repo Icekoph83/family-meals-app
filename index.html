@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head>
-<meta name="app-v" content="2026-12-24a"><meta charset="utf-8">
+<meta name="app-v" content="2026-12-28a"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#24402F">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1250,7 +1250,8 @@ function renderAsk(v){
   S.chat.slice().reverse().forEach(function(m){
     var w=el("div");var h=el("div","who",(mine(m.by)?"You":who(m.by))+" asked");w.appendChild(h);
     w.appendChild(el("div","msg q",m.q));
-    w.appendChild(el("div","msg a",m.a||"Waiting for Claude…"));v.appendChild(w)});
+    w.appendChild(el("div","msg a",m.a||"Waiting for Claude…"));
+    if(m.change==="pending")w.appendChild(el("div","note","Claude will make this change in the app within the hour."));v.appendChild(w)});
 }
 
 function planText(){return planMeals().map(function(m){return (DAYS[m.day]||m.day)+": "+m.title+(m.time?" ("+m.time+")":"")+(m.status?" ["+m.status+"]":"")+((m.equip&&m.equip.length)?" equipment: "+m.equip.join(", "):"")+(m.comment?" note: "+m.comment:"")}).join("\n")}
@@ -1266,12 +1267,15 @@ function ask(){
   var q=S.draft.trim();if(!q)return;
   if(!S.sample){S.draft="";write(S.db.collection("chat").add({q:q,a:"",by:S.me||"",ts:Date.now()}));return}
   S.busy=true;render();
-  var prompt="You are helping a family with their weekly dinner plan. "+R()+"\n\nThis week's plan:\n"+planText()+"\n\nAnswer the question briefly and practically in plain text, no markdown. If you suggest a replacement, say it is a suggestion that needs a new search to add it to the shortlist. Do not invent ingredient quantities.\n\n"+equipText()+"\n\nQuestion: "+q;
+  var pj=S.pantry?pantryJson():"[]";if(pj.length>20000)pj=pj.slice(0,20000)+"…";
+  var prompt="You are helping a family with their weekly dinner plan. "+R()+"\n\nThis week's plan:\n"+planText()+"\n\nAnswer the question briefly and practically in plain text, no markdown. Do not invent ingredient quantities. If the person is asking you to change the app's saved data (swap or move dinners, change a recipe, update a pantry count, mark or change a grocery item), start your reply with the exact line CHANGE REQUESTED, then say plainly what will change and that it will be made in the app shortly; never claim it is already done. If you only suggest a replacement idea, say it is a suggestion.\n\n"+equipText()+"\n\nPantry:\n"+pj+"\n\nQuestion: "+q;
   S.sample(prompt,{cache:false}).then(function(res){
-    return guardText(res.text||"").then(function(g){
+    var raw=String(res.text||""),chg=/^\s*CHANGE REQUESTED\b[:.]?\s*/i.test(raw);raw=raw.replace(/^\s*CHANGE REQUESTED\b[:.]?\s*/i,"");
+    return guardText(raw).then(function(g){
       S.draft="";
       var a=g.text+(/^(Adjusted|Could not)/.test(g.note)?"\n\n("+g.note+")":"");
-      return S.db.collection("chat").add({q:q,a:a,by:S.me||"",ts:Date.now()})})
+      var rec={q:q,a:a,by:S.me||"",ts:Date.now()};if(chg)rec.change="pending";
+      return S.db.collection("chat").add(rec)})
   }).catch(function(e){if(!e||e.code!=="cancelled")S.err="That didn't go through ("+((e&&e.code)||"error")+")."}).then(function(){S.busy=false;render()});
 }
 

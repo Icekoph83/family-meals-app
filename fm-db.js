@@ -218,11 +218,40 @@
   window.addEventListener("fm-auth", function () { if (!ready) { ready = setupScreen("That token stopped working. Paste a new one.").then(function () { ready = null; location.reload() }) } });
 
   window.FM = { refresh: function () { Object.keys(cols).forEach(function (n) { var c = cols[n]; if (c.subs.length) pull(c, true).then(function () { emit(c) }).catch(function () {}) }) }, signOut: function () { lsDel(K_TOKEN); location.reload() }, who: me, setWho: function (w) { lsSet(K_WHO, w) } };
+  /* Claude for this version of the app: the same sample(input, opts) / sample.json / sample.limits calls the app
+     makes when it runs as a Claude artifact, answered by the Supabase "ask" function (Claude API). */
+  var ASK_FN = "https://llxfgkxooclkqaazjqbg.supabase.co/functions/v1/ask";
+  function blobB64(b) {   // shrink photos to 1568 px JPEG, the most Claude uses
+    return new Promise(function (res, rej) {
+      var u = URL.createObjectURL(b), im = new Image();
+      im.onload = function () { var sc = Math.min(1, 1568 / Math.max(im.width, im.height)), cv = document.createElement("canvas");
+        cv.width = Math.round(im.width * sc); cv.height = Math.round(im.height * sc); cv.getContext("2d").drawImage(im, 0, 0, cv.width, cv.height);
+        URL.revokeObjectURL(u); res({ media_type: "image/jpeg", data: cv.toDataURL("image/jpeg", 0.8).split(",")[1] }) };
+      im.onerror = function () { URL.revokeObjectURL(u); rej({ code: "image_rejected" }) };
+      im.src = u;
+    });
+  }
+  function askCall(input, opts, asJson) {
+    opts = opts || {};
+    return Promise.all((opts.images || []).map(blobB64)).then(function (imgs) {
+      return fetch(ASK_FN, { method: "POST", headers: { "content-type": "application/json", "x-gh-token": lsGet(K_TOKEN) || "" }, signal: opts.signal,
+        body: JSON.stringify({ input: input, json: !!asJson, tier: opts.modelTier || "default", images: imgs }) });
+    }).then(function (r) {
+      return r.json().catch(function () { return {} }).then(function (j) {
+        if (!r.ok) { var c = j.error || "failed"; throw { code: c === "busy" || c === "daily_limit" ? "rate_limited" : c, message: c }; }
+        return asJson ? j.json : { text: j.text || "", truncated: !!j.truncated };
+      });
+    }, function (e) { if (e && e.name === "AbortError") throw { code: "cancelled" }; if (e && e.code) throw e; throw { code: "network", message: "network" }; });
+  }
+  var sample = function (input, opts) { return askCall(input, opts, false) };
+  sample.json = function (input, opts) { return askCall(input, opts, true) };
+  sample.limits = function () { return Promise.resolve({ images: true, maxCount: 4 }) };
   window.claude = {
     use: function (name) {
       if (name === "db") return ensure().then(function () { return db });
       if (name === "user") return ensure().then(function () { return user });
-      return Promise.resolve(null);   // no in-page Claude here; requests go through the queue instead
+      if (name === "sample") return ensure().then(function () { return sample });
+      return Promise.resolve(null);
     }
   };
 })();
