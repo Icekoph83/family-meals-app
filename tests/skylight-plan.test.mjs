@@ -137,3 +137,31 @@ test("satKey and the sync window", () => {
   assert.equal(P.satKey("2026-12-26"), "2026-12-26");
   assert.deepEqual(P.syncWindow(TODAY), { lo: "2026-12-15", hi: "2027-01-05" });
 });
+
+test("a dinner already on Skylight (same day, same name, id never saved) is linked, not added again", () => {
+  const { steps, report } = P.planMeals({ a: meal("2026-12-23", { title: "Dan Dan Noodles" }) },
+    sittings(["s1", "2026-12-23", "dan dan  noodles"], ["s2", "2026-12-23", "Dan Dan Noodles"]), TODAY, NOON);
+  assert.deepEqual(types(steps).filter((t) => t.startsWith("sitting") || t === "save"), ["save"]);
+  assert.deepEqual(steps[0].patch, { skyId: "s1", skyDate: "2026-12-23", skylightStale: false });
+  assert.equal(report.length, 1, "the leftover duplicate is still reported");
+});
+
+test("a sitting another meal points to is never adopted, and a different name isn't either", () => {
+  const { steps } = P.planMeals({
+    a: meal("2026-12-23", { title: "Tacos", skyId: "s1", skyDate: "2026-12-23" }),
+    b: meal("2026-12-23", { title: "Tacos" }),
+    c: meal("2026-12-24", { title: "Chili" }),
+  }, sittings(["s1", "2026-12-23", "Tacos"], ["s3", "2026-12-24", "Soup"]), TODAY, NOON);
+  const b = steps.find((s) => s.id === "b"), c = steps.find((s) => s.id === "c");
+  assert.equal(b.type, "sittingCreate");
+  assert.equal(c.type, "sittingCreate");
+});
+
+test("newId reads the id from every reply shape Skylight might send", () => {
+  assert.equal(P.newId({ data: { id: 5, type: "meal_sitting" } }), "5");
+  assert.equal(P.newId({ data: [{ id: "77" }] }), "77");
+  assert.equal(P.newId({ id: "9" }), "9");
+  assert.equal(P.newId({ meal_sitting: { id: 12 } }), "12");
+  assert.equal(P.newId({ data: null }), "");
+  assert.equal(P.newId(undefined), "");
+});

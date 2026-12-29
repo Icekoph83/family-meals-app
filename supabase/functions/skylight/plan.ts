@@ -10,7 +10,7 @@ export const TZ = "America/New_York";
 const SENT_KINDS = new Set(["dinner", "lunch", "takeout", "leftovers"]);
 
 export type Patch = Record<string, unknown>; // a value of null deletes that field
-export type Sitting = { id: string; dates: string[]; title: string };
+export type Sitting = { id: string; dates: string[]; title: string; cat?: string };
 // One change to make. `patch` is saved on the meal (or grocery line) once the change succeeds; `idField`
 // names the field that receives the new Skylight id from a create.
 export type Step =
@@ -22,6 +22,7 @@ export type Step =
   | { type: "eventPut"; id: string; ev: string; body: Record<string, unknown>; patch: Patch }
   | { type: "eventDelete"; id: string; ev: string; patch: Patch };
 
+export const norm = (s: unknown) => String(s ?? "").toLowerCase().replace(/\s+/g, " ").trim();
 export const short = (s: unknown, n: number) => String(s ?? "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, n);
 export function addDays(iso: string, n: number) { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
 export function isoDay(d: Date) { return new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(d); }
@@ -42,7 +43,7 @@ export function readSittings(doc: any, lo: string, hi: string): Map<string, Sitt
     const cat = String(s?.relationships?.meal_category?.data?.id || "");
     if (cat !== DINNER && cat !== LUNCH) continue;
     const dates = (s?.attributes?.instances || []).filter((d: string) => d >= lo && d <= hi);
-    if (dates.length) sit.set(String(s.id), { id: String(s.id), dates, title: s?.attributes?.summary || "" });
+    if (dates.length) sit.set(String(s.id), { id: String(s.id), dates, title: s?.attributes?.summary || "", cat });
   }
   return sit;
 }
@@ -57,6 +58,8 @@ export function planMeals(meals: Record<string, any>, sit: Map<string, Sitting>,
   const { lo, hi } = syncWindow(today);
   const steps: Step[] = [], report: string[] = [], claimed = new Set<string>();
   const list = Object.entries(meals).sort((a, b) => String(a[1]?.date).localeCompare(String(b[1]?.date)));
+  // Every sitting a meal already points to is taken before anything gets adopted.
+  for (const [, m] of list) if (m?.skyId) claimed.add(String(m.skyId));
 
   for (const [id, m] of list) {
     const d = String(m?.date || "");
@@ -74,7 +77,11 @@ export function planMeals(meals: Record<string, any>, sit: Map<string, Sitting>,
     if (!wanted) continue;
     if (!sid) {
       if (d < today) continue; // never back-fill past days
-      const body: Record<string, unknown> = { meal_category_id: m.kind === "lunch" ? LUNCH : DINNER, date: d, summary: short(m.title, 200) };
+      const cat = m.kind === "lunch" ? LUNCH : DINNER, title = short(m.title, 200);
+      // Already on Skylight (an earlier sync made it but its id was never saved): link it instead of adding another.
+      const twin = [...sit.values()].find((x) => !claimed.has(x.id) && x.dates.includes(d) && (!x.cat || x.cat === cat) && norm(x.title) === norm(title));
+      if (twin) { claimed.add(twin.id); steps.push({ type: "save", id, patch: { skyId: twin.id, skyDate: d, skylightStale: false } }); continue; }
+      const body: Record<string, unknown> = { meal_category_id: cat, date: d, summary: title };
       if (m.note) body.note = short(m.note, 300);
       steps.push({ type: "sittingCreate", id, body, patch: { skyDate: d, skylightStale: false }, idField: "skyId" });
       continue;
@@ -153,4 +160,12 @@ export function applyPatches(o: Record<string, any>, patches: Record<string, Pat
     }
   }
   return changed;
+}
+
+// The id of a resource Skylight just created, whatever shape the reply takes
+// ({data:{id}}, {data:[{id}]}, {id}, or {meal_sitting:{id}}). "" if there isn't one.
+export function newId(r: any): string {
+  const d = r?.data;
+  const v = Array.isArray(d) ? d[0]?.id : d?.id ?? r?.id ?? r?.meal_sitting?.id ?? r?.calendar_event?.id;
+  return v === undefined || v === null ? "" : String(v);
 }

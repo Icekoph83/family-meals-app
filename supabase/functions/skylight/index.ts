@@ -14,7 +14,7 @@
 
 import { login, refresh, submitCode, CodeRequired, BadCode, type Challenge } from "./auth.ts";
 import postgres from "npm:postgres@3.4.5";
-import { planMeals, planList, readSittings, applyPatches, syncWindow, isoDay, satKey, type Patch } from "./plan.ts";
+import { planMeals, planList, readSittings, applyPatches, syncWindow, isoDay, satKey, type Patch, newId, norm } from "./plan.ts";
 
 const AUTH = "https://app.ourskylight.com";
 const API = AUTH + "/api";
@@ -188,17 +188,31 @@ async function syncMeals(t: string) {
   const save = (id: string, p: Patch) => { patches[id] = { ...(patches[id] || {}), ...p }; };
   const n = { planned: 0, moved: 0, updated: 0, removed: 0, events: 0, eventsMoved: 0, eventsRemoved: 0 };
   let writes = 0;
+  const lost: any[] = [];   // sittings created whose id the reply didn't carry: found by day and name below
   for (const s of steps) {
     if (s.type === "save") { save(s.id, s.patch); continue; }
     if (writes >= MAX_WRITES) break;
     writes++;
     const base = `/frames/${FRAME}`;
-    if (s.type === "sittingCreate") { const r = await sky("POST", `${base}/meals/sittings`, s.body); const nid = String(r?.data?.id || ""); if (nid) { save(s.id, { ...s.patch, [s.idField]: nid }); n.planned++; } }
+    if (s.type === "sittingCreate") {
+      const r = await sky("POST", `${base}/meals/sittings`, s.body); const nid = newId(r); n.planned++;
+      if (nid) save(s.id, { ...s.patch, [s.idField]: nid });
+      else { console.warn("skylight: sitting created without an id in the reply; keys:", Object.keys(r || {}).join(","), "data:", Array.isArray(r?.data) ? "array" : typeof r?.data); lost.push(s); }
+    }
     else if (s.type === "sittingPatch") { await sky("PATCH", `${base}/meals/sittings/${s.sid}/instances/${s.date}`, s.body); save(s.id, s.patch); n[s.count]++; }
     else if (s.type === "sittingDelete") { await sky("DELETE", `${base}/meals/sittings/${s.sid}/instances/${s.date}`).catch(ignore404); save(s.id, s.patch); n.removed++; }
-    else if (s.type === "eventCreate") { const r = await sky("POST", `${base}/calendar_events`, s.body); const nid = String(r?.data?.id || ""); if (nid) { save(s.id, { ...s.patch, [s.idField]: nid }); n.events++; } }
+    else if (s.type === "eventCreate") { const r = await sky("POST", `${base}/calendar_events`, s.body); const nid = newId(r); if (nid) { save(s.id, { ...s.patch, [s.idField]: nid }); n.events++; } else console.warn("skylight: event created without an id in the reply"); }
     else if (s.type === "eventPut") { await sky("PUT", `${base}/calendar_events/${s.ev}`, s.body); save(s.id, s.patch); n.eventsMoved++; }
     else if (s.type === "eventDelete") { await sky("DELETE", `${base}/calendar_events/${s.ev}`).catch(ignore404); save(s.id, s.patch); n.eventsRemoved++; }
+  }
+  if (lost.length) {
+    const again = readSittings(await sky("GET", `/frames/${FRAME}/meals/sittings?date_min=${lo}&date_max=${hi}&include=meal_category`), lo, hi);
+    const taken = new Set<string>(Object.values(meals).map((m: any) => String(m?.skyId || "")).filter(Boolean));
+    for (const p of Object.values(patches)) if (p.skyId) taken.add(String(p.skyId));
+    for (const s of lost) {
+      const hit = [...again.values()].find((x) => !taken.has(x.id) && x.dates.includes(String(s.body.date)) && norm(x.title) === norm(s.body.summary));
+      if (hit) { taken.add(hit.id); save(s.id, { ...s.patch, skyId: hit.id }); }
+    }
   }
   const ids = Object.keys(patches);
   if (ids.length) await patchRepo(t, "meals", (o) => applyPatches(o, patches), `Skylight sync: ${ids.length} meal${ids.length === 1 ? "" : "s"}`);
