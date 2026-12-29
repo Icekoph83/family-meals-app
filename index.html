@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head>
-<meta name="app-v" content="2026-12-29a"><meta charset="utf-8">
+<meta name="app-v" content="2026-12-29b"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#24402F">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2155,7 +2155,11 @@ function renderShop(v){
     [["This week",false],["Next week ("+wkRange(nk)+")",true]].forEach(function(o){var b=el("button","b"+(!!S.shopNext===o[1]?" p":""),o[0]);b.setAttribute("aria-pressed",String(!!S.shopNext===o[1]));b.onclick=function(){S.shopNext=o[1];render()};sw.appendChild(b)});
     v.appendChild(sw)}
   var sh=S.shop.filter(function(x){return (x.week||"2026-10-09")===cw});
-  if(!sh.length){var e=el("div","card empty");e.appendChild(el("b",null,"No grocery list yet"));e.appendChild(document.createTextNode("The week's list appears once the dinners are approved. You can still add your own items now."));v.appendChild(e);if(S.canWrite&&S.db)v.appendChild(extraCard(curWk()||satOf(localIso())));return}
+  if(!sh.length){var e=el("div","card empty");e.appendChild(el("b",null,"No grocery list yet"));e.appendChild(document.createTextNode("The week's list appears once the dinners are approved. You can still add your own items now."));v.appendChild(e);if(S.canWrite&&S.db){var ew=cw||curWk()||satOf(localIso());v.appendChild(extraCard(ew));
+    /* No list this week (the plan ended, or nothing planned yet): receipts still go in. If next week already has a list
+       (shopping ahead), the receipt is checked against that; otherwise everything bought just goes to the pantry. */
+    var rw=(!S.shopNext&&nk)?nk:ew;v.appendChild(receiptCard(rw,S.mode||"store",rw===ew))}
+    var rq0=reqCard(["receipt","shortage"]);if(rq0)v.appendChild(rq0);return}
   var mode=S.mode||"store";
   var DAYN=["sun","mon","tue","wed","thu","fri","sat"],t0=localIso();
   /* A day name in "covers" means that day's dinner in this week's plan (a week can run Sun to Sat), so use the meal's own date when there is one. */
@@ -2255,9 +2259,9 @@ function rcRead(id){if(!phTok()||window.FM_BACKEND!=="gh")return Promise.resolve
 function rcBoot(){if(S.rcBooted||!phTok()||window.FM_BACKEND!=="gh"||!S.reqs)return;S.rcBooted=true;
   (S.reqs||[]).filter(function(x){return x.type==="receipt"&&(x.status==="pending"||x.status==="working")&&Date.now()-(x.ts||0)>20e3}).slice(0,3).forEach(function(x){rcRead(x.id)});
   rcCall({action:"inbox"}).then(function(j){if(j.ok&&(j.processed||[]).length){var d=j.processed.filter(function(p){return p.status==="done"});if(d.length)S.rcMsg="Emailed receipt read: "+d.map(function(p){return p.result}).join(" ");if(window.FM&&FM.refresh)FM.refresh();render()}})}
-function receiptCard(cw,mode){var R=S.rc||(S.rc={text:"",files:[],busy:false,err:"",open:false});var c=el("div","card");c.appendChild(el("div","day","Receipt"));
+function receiptCard(cw,mode,noList){var R=S.rc||(S.rc={text:"",files:[],busy:false,err:"",open:false});var c=el("div","card");c.appendChild(el("div","day","Receipt"));
   var pend=(S.reqs||[]).some(function(x){return x.type==="receipt"&&x.status==="pending"});
-  c.appendChild(el("div","note",mode==="instacart"?"When the Instacart order arrives, send the receipt here. Claude checks it against this list, adds what arrived to the pantry, and adjusts recipes for anything short or swapped.":"Send a store or Instacart receipt and Claude checks it against this list, adds what you bought to the pantry, and flags anything missing."));
+  c.appendChild(el("div","note",noList?"No grocery list this week, so there's nothing to check off. Send the receipt anyway and Claude adds what you bought to the pantry.":mode==="instacart"?"When the Instacart order arrives, send the receipt here. Claude checks it against this list, adds what arrived to the pantry, and adjusts recipes for anything short or swapped.":"Send a store or Instacart receipt and Claude checks it against this list, adds what you bought to the pantry, and flags anything missing."));
   var running=Object.keys(S.rcRun||{}).length>0;
   if(running){c.appendChild(el("div","status","Claude is reading the receipt and checking it against the list. This takes about a minute."));return c}
   if(S.rcMsg){var m=el("div","status",S.rcMsg);c.appendChild(m);var ok=el("button","b sm","OK");ok.style.marginTop="6px";ok.onclick=function(){S.rcMsg="";render()};c.appendChild(ok)}

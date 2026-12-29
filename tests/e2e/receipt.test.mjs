@@ -88,3 +88,49 @@ test("a PDF receipt is saved as a PDF, a saved email fills the text box, and oth
     assert.deepEqual(app.errors, []);
   } finally { await app.close(); }
 });
+
+test("a receipt can be sent when the week has no grocery list (plan ended)", async () => {
+  const data = household();
+  data.shoplist = {};
+  const app = await startApp({ data, rc: (b) => b.action === "process" ? { ok: true, status: "done", result: "Nothing to check off; 3 items added to the pantry." } : { ok: true, processed: [] } });
+  try {
+    await app.tab("Groceries");
+    const body = async () => (await app.page.locator("body").innerText()).replace(/\s+/g, " ");
+    assert.match(await body(), /No grocery list yet/);
+    const c = receiptCard(app.page);
+    assert.match(await text(c), /adds what you bought to the pantry/);
+    await c.locator("button", { hasText: "Add a receipt" }).click();
+    await receiptCard(app.page).locator("textarea").fill("HARRIS TEETER\nBANANAS 1.53\nLACTAID 2% 4.99");
+    await receiptCard(app.page).locator("button", { hasText: "Send to Claude" }).click();
+    await app.page.waitForTimeout(1500);
+    const proc = app.calls.rc.find((b) => b.action === "process");
+    assert.ok(proc, "sent to the receipt function");
+    const rq = app.data("requests")[proc.id];
+    assert.equal(rq.type, "receipt");
+    assert.match(rq.payload.text, /BANANAS/);
+    assert.match(await body(), /3 items added to the pantry/);
+    assert.deepEqual(app.errors, []);
+  } finally { await app.close(); }
+});
+
+test("with this week's list empty but next week's planned, a receipt is checked against next week", async () => {
+  const data = withList();
+  const later = Object.values(data.shoplist)[0].week;
+  // move the list and its meals to a far-future week so "this week" has no list
+  const fut = "2099-01-03";
+  for (const x of Object.values(data.shoplist)) x.week = fut;
+  data.meals.zzf = { date: fut, day: "sat", kind: "dinner", status: "approved", title: "Future Tacos", week: fut, order: 999 };
+  const app = await startApp({ data, rc: (b) => b.action === "process" ? { ok: true, status: "done", result: "2 matched." } : { ok: true, processed: [] } });
+  try {
+    await app.tab("Groceries");
+    const c = receiptCard(app.page);
+    assert.match(await text(c), /checks it against this list/);
+    await c.locator("button", { hasText: "Add a receipt" }).click();
+    await receiptCard(app.page).locator("textarea").fill("HARRIS TEETER\nBLACK BEANS 0.92");
+    await receiptCard(app.page).locator("button", { hasText: "Send to Claude" }).click();
+    await app.page.waitForTimeout(1500);
+    const proc = app.calls.rc.find((b) => b.action === "process");
+    assert.equal(app.data("requests")[proc.id].payload.week, fut);
+    assert.ok(later);
+  } finally { await app.close(); }
+});
