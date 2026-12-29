@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head>
-<meta name="app-v" content="2026-12-28a"><meta charset="utf-8">
+<meta name="app-v" content="2026-12-29a"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#24402F">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -922,6 +922,7 @@ function mealsIn(k){return FMCore.mealsIn(S.meals,k,localIso())}
 function planMeals(){return mealsIn(curWk())}
 var MN=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
 function shortD(iso){var p=iso.split("-");return MN[+p[1]-1]+" "+(+p[2])}
+function wkRange(k){var d=mealsIn(k).map(function(m){return m.date}).filter(Boolean).sort();return d.length?shortD(d[0])+" to "+shortD(d[d.length-1]):shortD(k)}
 function oweList(){if(!S.meals||!S.db||!S.canWrite||!window.CookTab||!window.CookTab.pantry)return [];var t0=localIso(),lo=addDays(t0,-3),late=new Date().getHours()>=20;
   return (S.meals||[]).filter(function(m){return m.kind==="dinner"&&m.status==="approved"&&m.date&&m.date>=lo&&(m.date<t0||(late&&m.date===t0))}).sort(function(a,b){return a.date<b.date?-1:1})
     .map(function(m){return {m:m,rc:window.CookTab.forDate(m.date,m.kind)}}).filter(function(o){return o.rc&&o.rc.pantryFor!==o.m.date&&(o.rc.ingredients||[]).length})}
@@ -2146,7 +2147,14 @@ function extraCard(cw){var E=S.xadd||(S.xadd={text:"",sec:"",err:""});var c=el("
   return c}
 function renderShop(v){
   if(S.shop===null){v.appendChild(el("div","empty","Loading the list…"));return}
-  var cw=curWk()||"2026-10-09";var sh=S.shop.filter(function(x){return (x.week||"2026-10-09")===cw});
+  var cw0=curWk()||"2026-10-09";var cw=cw0;
+  /* A later week that already has a list (planned ahead) can be opened before it starts, to do the pantry check and shop. */
+  var nk=S.shop.map(function(x){return x.week||""}).filter(function(k){return k>cw0}).sort()[0]||"";
+  if(nk&&S.shopNext)cw=nk;
+  if(nk){var sw=el("div","row");sw.setAttribute("role","group");sw.setAttribute("aria-label","Which week's list");sw.style.cssText="gap:8px;margin-bottom:10px";
+    [["This week",false],["Next week ("+wkRange(nk)+")",true]].forEach(function(o){var b=el("button","b"+(!!S.shopNext===o[1]?" p":""),o[0]);b.setAttribute("aria-pressed",String(!!S.shopNext===o[1]));b.onclick=function(){S.shopNext=o[1];render()};sw.appendChild(b)});
+    v.appendChild(sw)}
+  var sh=S.shop.filter(function(x){return (x.week||"2026-10-09")===cw});
   if(!sh.length){var e=el("div","card empty");e.appendChild(el("b",null,"No grocery list yet"));e.appendChild(document.createTextNode("The week's list appears once the dinners are approved. You can still add your own items now."));v.appendChild(e);if(S.canWrite&&S.db)v.appendChild(extraCard(curWk()||satOf(localIso())));return}
   var mode=S.mode||"store";
   var DAYN=["sun","mon","tue","wed","thu","fri","sat"],t0=localIso();

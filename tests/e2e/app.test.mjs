@@ -147,3 +147,23 @@ test("Skylight: a fresh sync report means no sync on open", async () => {
     assert.equal(app.calls.sky.filter((b) => b.action === "sync").length, 0);
   } finally { await app.close(); }
 });
+
+test("a week planned ahead shows its grocery list under Next week before it starts", async () => {
+  const data = household();
+  const later = "2099-01-01";
+  data.meals = { ...data.meals, zz1: { date: later, day: "thu", kind: "dinner", status: "approved", title: "Future Soup", week: later, order: 999 } };
+  data.shoplist = { ...(data.shoplist || {}), zzl: { name: "future beans", buy: "1 can (15 oz) future beans", need: "", covers: "Thu soup", section: "Pantry", kind: "recipe", order: 10, week: later, checked: false, have: false } };
+  const app = await startApp({ data });
+  try {
+    await app.tab("Groceries");
+    const body = async () => (await app.page.locator("body").innerText()).replace(/\s+/g, " ");
+    assert.doesNotMatch(await body(), /future beans/);
+    await app.page.locator("button", { hasText: /^Next week \(Jan 1 to Jan 1\)$/ }).click();
+    await app.page.waitForTimeout(300);
+    assert.match(await body(), /1 can \(15 oz\) future beans/);
+    await app.page.locator("button", { hasText: /^This week$/ }).click();
+    await app.page.waitForTimeout(300);
+    assert.doesNotMatch(await body(), /future beans/);
+    assert.deepEqual(app.errors, []);
+  } finally { await app.close(); }
+});
