@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head>
-<meta name="app-v" content="2026-12-29b"><meta charset="utf-8">
+<meta name="app-v" content="2026-12-30a"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#24402F">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -734,8 +734,13 @@ function safetyCard(r){var tl=safeTemps(r),notes=r.safety||[];if(!tl.length&&!no
 function leftCard(r,act){var L=r.leftovers||LEFT_GEN;var c=el("div","card");c.appendChild(el("h2",null,"Leftovers"));
   if(!r.leftovers&&/\brice\b/i.test((r.ingredients||[]).map(function(i){return i.name}).join(" ")))L=Object.assign({},L,{reheat:L.reheat+" "+RICE_NOTE()});
   [["Store",L.store],["Fridge",L.fridge],["Freezer",L.freeze],["Reheat",L.reheat]].forEach(function(p){if(!p[1])return;var d=el("div");d.style.padding="4px 0";d.appendChild(el("b",null,p[0]+": "));d.appendChild(document.createTextNode(p[1]));c.appendChild(d)});
-  if(act){var P=pantryApi();if(P&&P.leftover){var st=S.lo&&S.lo[r.id];if(st){c.appendChild(el("div","mut",st))}else{var row=el("div","row");
-    [["Fridge","Leftovers in the fridge"],["Freezer","Some in the freezer"]].forEach(function(o){var b=el("button",o[0]==="Fridge"?"pri":"",o[1]);b.onclick=function(){b.disabled=true;P.leftover(r,o[0]).then(function(msg){S.lo=S.lo||{};S.lo[r.id]=msg;render()})};row.appendChild(b)});c.appendChild(row);
+  if(act){var P=pantryApi();if(P&&P.leftover){var st=S.lo&&S.lo[r.id];var lday=(r.date&&r.date<todayIso())?r.date:todayIso();
+    if(!st&&r.leftNone&&r.leftNone===lday)st="No leftovers this time. Nothing was added to the pantry.";
+    if(st){c.appendChild(el("div","mut",st));if(/^No leftovers/.test(st)&&P.noLeftovers){var ub=el("button",null,"Undo");ub.onclick=function(){ub.disabled=true;P.noLeftovers(r,false).then(function(){if(S.lo)delete S.lo[r.id];r.leftNone="";render()})};c.appendChild(ub)}}
+    else{var row=el("div","row");
+    [["Fridge","Leftovers in the fridge"],["Freezer","Some in the freezer"]].forEach(function(o){var b=el("button",o[0]==="Fridge"?"pri":"",o[1]);b.onclick=function(){b.disabled=true;P.leftover(r,o[0]).then(function(msg){S.lo=S.lo||{};S.lo[r.id]=msg;render()})};row.appendChild(b)});
+    if(P.noLeftovers){var nb=el("button",null,"No leftovers");nb.onclick=function(){nb.disabled=true;P.noLeftovers(r,true).then(function(msg){S.lo=S.lo||{};S.lo[r.id]=msg;if(/^No leftovers/.test(msg))r.leftNone=lday;render()})};row.appendChild(nb)}
+    c.appendChild(row);
     c.appendChild(el("div","mut","This adds the leftovers to the pantry with an eat-by date, so they show on the Week tab and in Toss these when time's up."))}}}
   return c}
 function equipCard(r,ingc){
@@ -2439,6 +2444,9 @@ window.CookExt={people:function(){return (S.people||[]).map(function(p){return {
     return S.db.collection("pantry").add({name:nm,size:"container",lots:[{n:1,exp:eat}],loc:loc,state:"have",leftover:lo,
       note:(loc==="Freezer"?"Frozen "+fmtDate(day)+". Best quality within "+(L.freeze||"2 to 3 months")+"; thaw in the fridge. ":"Cooked "+fmtDate(day)+". ")+"Reheat: "+(L.reheat||"to 165°F; soups and sauces to a rolling boil."),restock:""})
       .then(function(){return loc==="Freezer"?"In the freezer. Best by "+fmtDate(eat)+" for quality.":"In the fridge. Eat by "+fmtDate(eat)+"."+(lo.kidBy?" "+(kidNm()||"Kids")+"'s portions by "+fmtDate(lo.kidBy)+" (rice).":"")}).catch(function(){return "Couldn't save the leftovers. Try again from the Pantry tab."})},
+  /* "No leftovers" on the finish screen: remembered on the recipe for that cooking day (empty string clears it). */
+  noLeftovers:function(r,on){if(!S.db)return Promise.resolve("Couldn't save: not signed in.");var day=(r.date&&r.date<localIso())?r.date:localIso();
+    return S.db.doc("recipes/"+r.id).update({leftNone:on?day:""}).then(function(){return on?"No leftovers this time. Nothing was added to the pantry.":""}).catch(function(){return "Couldn't save that. Try again."})},
   mark:function(rid,date,how){if(!S.db)return Promise.resolve();var rc=(S.recipes||[]).filter(function(x){return x.id===rid})[0]||{};return S.db.doc("recipes/"+rid).update(cookedPatch(rc,date,how||"made")).catch(function(){})},
   apply:function(uses){if(!S.db)return Promise.resolve(-1);var agg={},low={};uses.forEach(function(u){if(!u.id)return;if(u.k>0)agg[u.id]=(agg[u.id]||0)+u.k;if(u.low)low[u.id]=1;if(!(u.id in agg))agg[u.id]=agg[u.id]||0});
     var jobs=[];Object.keys(agg).forEach(function(id){var x=(S.pantry||[]).filter(function(p){return p.id===id})[0];if(!x)return;if(!agg[id]&&!low[id])return;var nx=agg[id]?useOne(lotsOf(x),agg[id]):lotsOf(x);var pt={lots:nx,state:nx.length?"have":"used"};if(low[id])pt.low=localIso();jobs.push(putPantry(x,pt))});

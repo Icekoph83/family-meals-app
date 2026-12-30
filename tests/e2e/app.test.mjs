@@ -167,3 +167,35 @@ test("a week planned ahead shows its grocery list under Next week before it star
     assert.deepEqual(app.errors, []);
   } finally { await app.close(); }
 });
+
+test("the finish screen can say No leftovers, remembers it, and can undo it", async () => {
+  const data = household();
+  const [rid, r] = Object.entries(data.recipes).find(([, x]) => (x.steps || []).length && x.date);
+  r.pantryFor = r.date; // pantry already updated, so Done goes straight to the finish screen
+  const app = await startApp({ data });
+  try {
+    await app.tab("Cook");
+    await app.page.evaluate((id) => window.CookTab.open(id), rid);
+    await app.page.waitForTimeout(300);
+    await app.page.locator("button", { hasText: "Start cooking" }).click();
+    for (let i = 0; i < 30; i++) {
+      const done = app.page.locator("button", { hasText: /how did it go\?/ });
+      if (await done.count()) { await done.click(); break; }
+      await app.page.locator("button", { hasText: /^Next →$/ }).click();
+    }
+    await app.page.waitForTimeout(300);
+    const body = async () => (await app.page.locator("body").innerText()).replace(/\s+/g, " ");
+    assert.match(await body(), /Leftovers in the fridge/);
+    await app.page.locator("button", { hasText: /^No leftovers$/ }).click();
+    await app.page.waitForTimeout(600);
+    assert.match(await body(), /No leftovers this time\. Nothing was added to the pantry\./);
+    const saved = app.data("recipes")[rid];
+    assert.ok(saved.leftNone, "remembered on the recipe");
+    assert.equal(Object.values(app.data("pantry") || {}).filter((p) => /^Leftovers:/.test(p.name)).length, 0);
+    await app.page.locator("button", { hasText: /^Undo$/ }).click();
+    await app.page.waitForTimeout(600);
+    assert.equal(app.data("recipes")[rid].leftNone, "");
+    assert.match(await body(), /Leftovers in the fridge/);
+    assert.deepEqual(app.errors, []);
+  } finally { await app.close(); }
+});
