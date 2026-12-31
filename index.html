@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head>
-<meta name="app-v" content="2026-12-30a"><meta charset="utf-8">
+<meta name="app-v" content="2026-12-31a"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#24402F">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2036,7 +2036,7 @@ function krBySize(opts,oz){if(!oz)return 0;var near=-1,best=-1,bd=1e9;opts.forEa
   return near>=0?near:bd<=0.25?best:0}
 function krMoney(p){var v=p&&(p.promo||p.price);return typeof v==="number"?"$"+v.toFixed(2):""}
 (function(){try{var m=/[?&]kroger=(\w+)/.exec(location.search);if(!m)return;
-  S.ht={msg:{connected:"Harris Teeter is connected.",declined:"Harris Teeter sign-in was cancelled.",expired:"That sign-in took too long. Tap Connect Harris Teeter again.",failed:"Harris Teeter sign-in didn't finish. Try again."}[m[1]]||""};
+  S.htView=true;S.ht={msg:{connected:"Harris Teeter is connected.",declined:"Harris Teeter sign-in was cancelled.",expired:"That sign-in took too long. Tap Connect Harris Teeter again.",failed:"Harris Teeter sign-in didn't finish. Try again."}[m[1]]||""};
   history.replaceState(null,"",location.pathname);setTimeout(function(){setTab("shop")},0)}catch(e){}})();
 function htCard(buy,cw,unchecked){if(window.FM_BACKEND!=="gh"||!phTok()||!S.db)return null;var H=S.ht=S.ht||{};
   if(!H.loaded&&!H.loading){H.loading=true;Promise.all([krCall({action:"status"}),S.db.doc("settings/kroger").get().catch(function(){return null})]).then(function(a){var j=a[0];H.loading=false;H.loaded=true;
@@ -2178,12 +2178,16 @@ function renderShop(v){
   var chk=sh.filter(function(x){return x.kind==="check"&&!x.have});
   var haveIt=sh.filter(function(x){return x.have});
   var h=el("div","card");h.appendChild(el("div","day","How are we shopping this week?"));
-  var r=el("div","row");
-  [["store",skyOn()?"In store (Skylight list)":"In store"],["instacart","Instacart order"]].forEach(function(m){var b=el("button","b"+(mode===m[0]?" p":""),m[1]);b.disabled=S.busy||!S.canWrite||!S.db;b.onclick=function(){write(S.db.doc("settings/shopping").set({mode:m[0]}))};r.appendChild(b)});
+  /* One card, three ways to shop: in store (with the Skylight list), a Harris Teeter cart filled through the Kroger API, or an Instacart order. */
+  var htOk=window.FM_BACKEND==="gh"&&!!phTok()&&!!S.db&&!(S.ht&&S.ht.off);
+  if(S.htView&&htOk&&mode!=="harristeeter")mode="harristeeter";
+  if(mode==="harristeeter"&&!htOk)mode="store";
+  var r=el("div","row");r.setAttribute("role","group");r.setAttribute("aria-label","How are we shopping");
+  [["store",skyOn()?"In store (Skylight list)":"In store"]].concat(htOk?[["harristeeter","Harris Teeter cart"]]:[]).concat([["instacart","Instacart order"]]).forEach(function(m){var b=el("button","b"+(mode===m[0]?" p":""),m[1]);b.setAttribute("aria-pressed",String(mode===m[0]));b.disabled=S.busy||!S.canWrite||!S.db;b.onclick=function(){S.htView=false;S.mode=m[0];write(S.db.doc("settings/shopping").set({mode:m[0]}))};r.appendChild(b)});
   h.appendChild(r);
   var q2=el("div","row");
   var unchk=buy.filter(function(x){return !x.checked}).concat(chk);
-  [["skylight-list","Send list to Skylight","Send this week's list to Skylight"],["instacart-cart","Build Instacart cart","Build the Instacart cart"]].filter(function(m){return m[0]!=="skylight-list"||skyOn()}).forEach(function(m){
+  [["skylight-list","Send list to Skylight","Send this week's list to Skylight"],["instacart-cart","Build Instacart cart","Build the Instacart cart"]].filter(function(m){return m[0]==="skylight-list"?(skyOn()&&mode==="store"):mode==="instacart"}).forEach(function(m){
     var pend=(S.reqs||[]).some(function(x){return x.type===m[0]&&x.status==="pending"});
     var b=el("button","b",pend?"Already asked, waiting":unchk.length?m[1]+" (finish the pantry check: "+unchk.length+" left)":m[1]);b.disabled=S.busy||!S.canWrite||!S.db||pend||unchk.length>0;
     if(m[0]==="skylight-list"&&skyLive()){var uns=sh.filter(function(x){return x.kind!=="check"&&!x.have&&!x.skySent&&!pastOf(x)});
@@ -2192,9 +2196,10 @@ function renderShop(v){
     else b.onclick=function(){var st=mainStore();write(sendReq(m[0],m[2]+(m[0]==="instacart-cart"&&st?" at "+st.name:""),{week:cw,store:st?{name:st.name,addr:st.addr||"",city:st.city||""}:null,zip:(S.stores&&S.stores.zip)||""}))};
     if(m[0]==="instacart-cart"&&mainStore()&&!pend&&!unchk.length)b.textContent="Build Instacart cart ("+mainStore().name+")";q2.appendChild(b)});
   h.appendChild(q2);
-  var ms=mainStore();h.appendChild(el("div","note",ms?"Shopping at "+storeLabel(ms)+".":"Tip: pick your stores on the Household tab so prices and Instacart use the right one."));
+  var ms=mainStore();if(mode!=="harristeeter")h.appendChild(el("div","note",ms?"Shopping at "+storeLabel(ms)+".":"Tip: pick your stores on the Household tab so prices and Instacart use the right one."));
   if(S.skyMsg)h.appendChild(el("div","status",S.skyMsg));
-  h.appendChild(el("div","note",mode==="store"?(skyOn()?"Sorted by store section. To order online, tap Order on the Skylight app's grocery list (Walmart or Instacart).":"Sorted by store section. Tap Bought it as you go."):"The list is just the products and sizes to search for, one per line. Copy it into Instacart, or ask Claude to build the cart if the Instacart connection is on."));
+  h.appendChild(el("div","note",mode==="store"?(skyOn()?"Sorted by store section. To order online, tap Order on the Skylight app's grocery list (Walmart or Instacart).":"Sorted by store section. Tap Bought it as you go."):mode==="harristeeter"?"Fill your Harris Teeter cart from this list below, then review and check out in the Harris Teeter app or site. Send the receipt when it arrives and the list checks itself off.":"The list is just the products and sizes to search for, one per line. Copy it into Instacart, or ask Claude to build the cart if the Instacart connection is on."));
+  if(mode==="harristeeter"){var htc=htCard(buy,cw,unchk.length);if(htc){htc.className="htin";var t1=htc.firstChild;if(t1&&t1.className==="day")htc.removeChild(t1);h.appendChild(htc)}}
   var sm=el("div","sum");sm.appendChild(el("span","chip",buy.length+(buy.length===1?" item":" items")+" to buy"));sm.appendChild(el("span","chip",chk.length+" to check at home"));var tot=0,np=0;buy.forEach(function(x){if(typeof x.est==="number")tot+=x.est;else np++});if(tot>0)sm.appendChild(el("span","chip","About $"+tot.toFixed(2)+" estimated"+(np?" ("+np+" unpriced)":"")));h.appendChild(sm);
   if(stores.length>1){var sr=el("div","row");sr.style.marginTop="10px";var allB=sh.filter(function(x){return x.kind!=="check"&&!x.have&&!pastOf(x)});
     [""].concat(stores).forEach(function(st){var its=allB.filter(function(x){return !st||x.store===st});var tt=its.reduce(function(a,x){return a+(typeof x.est==="number"?x.est:0)},0);
@@ -2203,7 +2208,6 @@ function renderShop(v){
     allb.onclick=function(){if(!confirm("Mark all "+buy.length+" items as bought and add them to the pantry? Use Got less first on anything that came up short."))return;write(buy.reduce(function(pr,x){return pr.then(function(){return boughtJob(x)})},Promise.resolve()))};h.appendChild(allb);
     h.appendChild(el("div","note","After an order: tap Got less on anything the shopper shorted or skipped, then this button for the rest."))}
   v.appendChild(h);
-  var htc=htCard(buy,cw,buy.filter(function(x){return !x.checked}).length+chk.length);if(htc)v.appendChild(htc);
   var skc=skyLiveCard();if(skc)v.insertBefore(skc,h);
   if(S.canWrite&&S.db)v.appendChild(extraCard(cw));
   if(S.canWrite&&S.db)v.appendChild(receiptCard(cw,mode));

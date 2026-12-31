@@ -16,6 +16,7 @@ function withList() {
     line("s3", "dragon fruit", "1 dragon fruit", 3),
     ["s4", { name: "basics", buy: "Check eggs", week, kind: "check", have: true }], // pantry check done
   ]);
+  d.settings = { ...(d.settings || {}), shopping: { mode: "harristeeter" } };
   return d;
 }
 
@@ -127,5 +128,27 @@ test("Harris Teeter card stays hidden until the Kroger keys are set", async () =
     await app.tab("Groceries");
     await app.page.waitForTimeout(500);
     assert.equal(await app.page.locator("#htcard").count(), 0);
+  } finally { await app.close(); }
+});
+
+test("Harris Teeter is one of the three ways to shop, inside the same card", async () => {
+  const d = withList(); d.settings.shopping = { mode: "store" };
+  const app = await startApp({ data: d, kr: fakeKroger({ connected: true }) });
+  try {
+    await app.tab("Groceries");
+    const body = async () => (await app.page.locator("body").innerText()).replace(/\s+/g, " ");
+    assert.equal(await app.page.locator("#htcard").count(), 0, "no Harris Teeter controls while shopping in store");
+    await app.page.locator("button", { hasText: /^Harris Teeter cart$/ }).click();
+    await app.page.waitForTimeout(500);
+    assert.equal(app.data("settings").shopping.mode, "harristeeter");
+    const card = app.page.locator(".card", { has: app.page.locator("text=How are we shopping this week?") });
+    assert.equal(await card.locator("#htcard").count(), 1, "the cart controls are inside the shopping card");
+    assert.match(await body(), /Which Harris Teeter\?/);
+    assert.doesNotMatch(await body(), /Build Instacart cart/);
+    await app.page.locator("button", { hasText: /^Instacart order$/ }).click();
+    await app.page.waitForTimeout(500);
+    assert.equal(await app.page.locator("#htcard").count(), 0);
+    assert.match(await body(), /Build Instacart cart/);
+    assert.deepEqual(app.errors, []);
   } finally { await app.close(); }
 });
