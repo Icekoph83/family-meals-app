@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head>
-<meta name="app-v" content="2026-12-31a"><meta charset="utf-8">
+<meta name="app-v" content="2026-12-31b"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#24402F">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -268,6 +268,15 @@ button.b.madeon{background:var(--okbg);color:var(--ok);border-color:var(--ok)}
 .chap{font-family:var(--fh);color:var(--hi);font-weight:800}
 .story-end{text-align:center;font:800 18px var(--fh);color:var(--mute);margin:18px 0 6px}
 .story-end span{display:block;font:600 14px var(--fb);margin-top:2px}
+details.rq{border-top:1px solid var(--line);padding:8px 0}details.rq:first-of-type{border-top:0}
+details.rq summary{display:flex;align-items:center;gap:8px;cursor:pointer;list-style:none;min-height:36px}
+details.rq summary::-webkit-details-marker{display:none}
+details.rq summary::after{content:"›";margin-left:auto;opacity:.6;transition:transform .15s}
+details.rq[open] summary::after{transform:rotate(90deg)}
+details.rq .rqd{font-size:13px;opacity:.75;white-space:nowrap}
+details.rq .rqt{flex:1;min-width:0;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.3}
+details.rq summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
+@media (prefers-reduced-motion:reduce){details.rq summary::after{transition:none}}
 #htcard .krstrip{display:flex;gap:8px;overflow-x:auto;padding:6px 2px 4px;margin-top:4px;scroll-snap-type:x proximity}
 #htcard .krpick{flex:0 0 118px;scroll-snap-align:start;display:flex;flex-direction:column;align-items:stretch;gap:4px;padding:6px;border:1.5px solid var(--line);border-radius:12px;background:var(--card);color:inherit;font:inherit;text-align:left;min-height:0}
 #htcard .krpick.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent) inset}
@@ -1160,14 +1169,27 @@ function phLoad(){if(phBusy)return;S.phts=S.phts||{};var need=Object.keys(S.phx|
   Promise.all([one(),one(),one()]).then(function(){phBusy=false;phMerge();render()})}
 function sendReq(type,label,payload){return S.db.collection("requests").add({type:type,label:label,payload:payload||{},status:"pending",by:S.me||"",ts:Date.now()})}
 function reqCard(types){
-  var list=(S.reqs||[]).filter(function(r){return !types||types.indexOf(r.type)>=0}).slice().reverse().slice(0,4);
+  var list=(S.reqs||[]).filter(function(r){return !types||types.indexOf(r.type)>=0}).slice().reverse().slice(0,8);
   if(!list.length)return null;
   var c=el("div","card");c.appendChild(el("div","day","Requests to Claude"));
-  list.forEach(function(r){var row=el("div","prow");var t=el("div","top");t.appendChild(el("span",null,r.label||r.type));
-    t.appendChild(el("span","chip"+(r.status==="done"?" ok":r.status==="failed"?" bad":" warn"),r.status==="done"?"Done":r.status==="failed"?"Problem":"Waiting for Claude"));row.appendChild(t);
+  /* One line each (date, title, status); tap to see what Claude did. Anything waiting or with a problem stays open. */
+  list.forEach(function(r){var open=r.status!=="done"&&r.status!=="ignored";
+    var row=document.createElement("details");row.className="rq";if(open)row.open=true;
+    var sm=document.createElement("summary");var d=new Date(r.ts||0);
+    sm.appendChild(el("span","rqd",d.toLocaleDateString([],{month:"short",day:"numeric"})));
+    sm.appendChild(el("span","rqt",reqTitle(r)));
+    sm.appendChild(el("span","chip"+(r.status==="done"?" ok":r.status==="failed"?" bad":r.status==="ignored"?"":" warn"),r.status==="done"?"Done":r.status==="failed"?"Problem":r.status==="ignored"?"Not a receipt":"Waiting"));
+    row.appendChild(sm);
     if(r.result)row.appendChild(el("div","note",r.result));
-    var d=new Date(r.ts||0);row.appendChild(el("div","note","Asked "+d.toLocaleString([], {weekday:"short",hour:"numeric",minute:"2-digit"})+(r.by?" by "+who(r.by):"")));c.appendChild(row)});
+    row.appendChild(el("div","note","Asked "+d.toLocaleString([],{weekday:"short",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})+(r.by?" by "+who(r.by):"")));
+    c.appendChild(row)});
   return c}
+/* A short title: for a receipt, the stores it came from ("Receipt: Harris Teeter + Giant"). */
+function reqTitle(r){if(r.type!=="receipt")return r.label||r.type;
+  var txt=(r.store||"")+" "+(r.label||"")+" "+(r.result||"").slice(0,240),seen=[];
+  ["Harris Teeter","Giant","Instacart","Safeway","Wegmans","Costco","Trader Joe's","Whole Foods","Target","Walmart","Aldi","Lidl","Food Lion","Shoppers","Lidl","Sprouts","Amazon Fresh"].forEach(function(n){if(seen.indexOf(n)<0&&new RegExp("\\b"+n.replace("'","['’]")+"\\b","i").test(txt))seen.push(n)});
+  if(/^Emailed receipt/i.test(r.label||"")&&!seen.length)return r.label;
+  return "Receipt"+(seen.length?": "+seen.join(" + "):"")}
 function localIso(){var n=new Date();return n.getFullYear()+"-"+("0"+(n.getMonth()+1)).slice(-2)+"-"+("0"+n.getDate()).slice(-2)}
 function dayDiff(d){if(!d)return 99;var a=new Date(d+"T12:00:00"),n=new Date(localIso()+"T12:00:00");return Math.round((a-n)/864e5)}
 function aheadPending(d){var f=null;(S.meals||[]).forEach(function(m){if(m.date===d&&m.ahead&&!m.aheadDone&&m.kind!=="takeout")f=m});return f}
