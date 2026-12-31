@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head>
-<meta name="app-v" content="2026-12-31b"><meta charset="utf-8">
+<meta name="app-v" content="2026-12-31c"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#24402F">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -210,6 +210,8 @@ button.b.p{font-weight:800}
 :root[data-theme="dark"] .card.tonight{border-color:var(--hi);box-shadow:0 4px 0 #1A1219}
 :root[data-theme="dark"]:not([data-look="diner"]):not([data-look="story"]) .card.tonight::after{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 40'%3E%3Cpath d='M14 2c4 6 8 9 8 15a8 8 0 0 1-16 0c0-6 4-9 8-15z' fill='%23F2B456'/%3E%3Cpath d='M14 12c2 3 4 5 4 8a4 4 0 0 1-8 0c0-3 2-5 4-8z' fill='%23FBE3B4'/%3E%3Crect x='8' y='30' width='12' height='9' rx='2' fill='%238E4F5A'/%3E%3C/svg%3E");width:34px;height:48px;top:-14px}
 .dstrip{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;margin:0 0 14px}
+.dstrip.dscroll{display:flex;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none;padding-bottom:2px}.dstrip.dscroll::-webkit-scrollbar{display:none}
+.dstrip.dscroll button{flex:0 0 calc((100% - 30px) / 7);scroll-snap-align:start}
 .dstrip button{display:flex;flex-direction:column;align-items:center;gap:1px;padding:7px 0 6px;border-radius:14px;border:1px solid var(--line);background:var(--card2);color:var(--ink);font:inherit;cursor:pointer;min-height:56px}
 :root[data-look="garden"] .dstrip button,:root:not([data-look]) .dstrip button{border-radius:22px 22px 12px 12px}
 :root[data-look="story"] .dstrip button{border:0;border-radius:20px}
@@ -1023,8 +1025,11 @@ function renderWeek(v){
 /* Whether a dinner was made: recipes keep cooked[date] = "made" | "skipped" (set by the pantry update or "Didn't cook it").
    Older nights only have pantryFor, which means the pantry step was done, so they count as made. */
 function dayStrip(list){var ds=el("div","dstrip"),first=S.wk,t=localIso(),by={};list.forEach(function(m){if(m.date&&(!by[m.date]||m.kind==="dinner"))by[m.date]=m});
-  var dates=Object.keys(by).sort();var a=dates[0]&&dates[0]<first?dates[0]:addDays(first,1);if(dates.length&&addDays(a,6)<dates[dates.length-1])a=addDays(dates[dates.length-1],-6);
-  for(var i=0;i<7;i++){(function(dt){var m=by[dt],st=m?(m.status==="approved"?madeState(m):""):"";var b=el("button",dt===t?"on":st==="made"?"done":"");
+  /* Cover the whole plan: 7 days fit as a grid; a longer plan (say 10 days) scrolls sideways with today in view. */
+  var dates=Object.keys(by).sort();var a=dates[0]||addDays(first,1),z=dates.length?dates[dates.length-1]:addDays(a,6);
+  var n=Math.min(14,Math.max(7,Math.round((new Date(z+"T12:00:00")-new Date(a+"T12:00:00"))/864e5)+1));if(n>7)ds.className="dstrip dscroll";
+  if(n>7&&t>=a&&t<=addDays(a,n-1))setTimeout(function(){var b=ds.querySelector("button.on");if(b&&ds.clientWidth)ds.scrollLeft=Math.max(0,b.offsetLeft-ds.offsetLeft-(ds.clientWidth-b.offsetWidth)/2)},0);
+  for(var i=0;i<n;i++){(function(dt){var m=by[dt],st=m?(m.status==="approved"?madeState(m):""):"";var b=el("button",dt===t?"on":st==="made"?"done":"");
     var dObj=new Date(dt+"T12:00:00");b.appendChild(el("span","dn",["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][dObj.getDay()]));b.appendChild(el("span","dd",String(dObj.getDate())));
     b.appendChild(el("span","ds",dt===t?"today":st==="made"?"✓":!m?"":m.kind==="away"?"away":m.kind==="takeout"?"out":"·"));
     b.setAttribute("aria-label",fmtDate(dt)+(m?": "+m.title:": nothing planned")+(st==="made"?", made":""));

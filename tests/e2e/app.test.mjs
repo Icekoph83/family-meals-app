@@ -199,3 +199,22 @@ test("the finish screen can say No leftovers, remembers it, and can undo it", as
     assert.deepEqual(app.errors, []);
   } finally { await app.close(); }
 });
+
+test("a 10-day plan's day strip covers every day and keeps today in it after tapping Today", async () => {
+  const data = household();
+  const iso = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+  const wk = iso(-1);
+  data.meals = Object.fromEntries(Array.from({ length: 10 }, (_, i) => ["m" + i, { date: iso(i - 1), day: "", kind: "dinner", status: "approved", title: "Dinner " + i, week: wk, order: i }]));
+  data.recipes = {};
+  const app = await startApp({ data });
+  try {
+    await app.page.waitForTimeout(500);
+    await app.page.locator("button", { hasText: /^Today$/ }).first().click();
+    await app.page.waitForTimeout(800);
+    const s = await app.page.locator(".dstrip").first().evaluate((e) => ({ n: e.children.length, on: !!e.querySelector("button.on"), first: e.children[0].getAttribute("aria-label") }));
+    assert.equal(s.n, 10);
+    assert.ok(s.on, "today is in the strip");
+    assert.match(await app.page.locator("body").innerText(), /This week/);
+    assert.deepEqual(app.errors, []);
+  } finally { await app.close(); }
+});
