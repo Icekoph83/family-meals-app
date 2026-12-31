@@ -1187,7 +1187,7 @@ function reqCard(types){
 /* A short title: for a receipt, the stores it came from ("Receipt: Harris Teeter + Giant"). */
 function reqTitle(r){if(r.type!=="receipt")return r.label||r.type;
   var txt=(r.store||"")+" "+(r.label||"")+" "+(r.result||"").slice(0,240),seen=[];
-  ["Harris Teeter","Giant","Instacart","Safeway","Wegmans","Costco","Trader Joe's","Whole Foods","Target","Walmart","Aldi","Lidl","Food Lion","Shoppers","Lidl","Sprouts","Amazon Fresh"].forEach(function(n){if(seen.indexOf(n)<0&&new RegExp("\\b"+n.replace("'","['’]")+"\\b","i").test(txt))seen.push(n)});
+  ["Harris Teeter","Giant","Instacart","Safeway","Wegmans","Costco","Trader Joe's","Whole Foods","Target","Walmart","Aldi","Lidl","Food Lion","Shoppers","Sprouts","Amazon Fresh"].forEach(function(n){if(seen.indexOf(n)<0&&new RegExp("(^|[^A-Za-z])"+n.replace("'","['’]")+"\\b").test(txt.replace(/Brussels sprouts/gi,"")))seen.push(n)});
   if(/^Emailed receipt/i.test(r.label||"")&&!seen.length)return r.label;
   return "Receipt"+(seen.length?": "+seen.join(" + "):"")}
 function localIso(){var n=new Date();return n.getFullYear()+"-"+("0"+(n.getMonth()+1)).slice(-2)+"-"+("0"+n.getDate()).slice(-2)}
